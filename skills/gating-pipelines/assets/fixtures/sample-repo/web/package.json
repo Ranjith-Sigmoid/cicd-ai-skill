@@ -1,0 +1,3 @@
+{ "name": "web", "private": true, "engines": { "node": "20" },
+  "scripts": { "lint": "eslint src", "test": "node --test" },
+  "devDependencies": { "eslint": "^9.12.0" } }

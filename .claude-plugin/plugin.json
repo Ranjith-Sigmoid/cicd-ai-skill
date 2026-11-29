@@ -1,0 +1,7 @@
+{
+  "name": "cicd-skills",
+  "description": "CI/CD agent skills for Data Ops. gating-pipelines generates a GitHub Actions workflow that runs lint and tests on every push and gates deploy behind them, validated by actionlint plus a gate check.",
+  "version": "1.0.0",
+  "author": { "name": "Ranjith G" },
+  "repository": "https://github.com/Ranjith-Sigmoid/cicd-ai-skill"
+}
