@@ -1,0 +1,141 @@
+# CD: deploy already-built images to the EXISTING AKS cluster with Helm.
+#   dev            -> automatically after a successful CI run on main
+#   sit / uat / prod -> manual dispatch; protect these GitHub environments with
+#                     required reviewers so each run waits for approval.
+# Images are never rebuilt here: the same image is promoted through environments.
+name: cd
+
+on:
+  workflow_run:
+    workflows: [ci]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: Target environment
+        type: choice
+        options: [dev, sit, uat, prod]
+        required: true
+      ref:
+        description: Commit SHA (or branch) whose images to deploy
+        required: true
+        default: main
+      services:
+        description: Comma-separated services to deploy (empty = all)
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cd-${{ inputs.environment || 'dev' }}
+  cancel-in-progress: false
+
+jobs:
+  plan:
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push')
+    runs-on: ubuntu-latest
+    outputs:
+      environment: ${{ steps.plan.outputs.environment }}
+      ref: ${{ steps.plan.outputs.ref }}
+      matrix: ${{ steps.plan.outputs.matrix }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha || inputs.ref }}
+          fetch-depth: 0
+      - id: plan
+        env:
+          TARGET_ENV: ${{ inputs.environment || 'dev' }}
+          SERVICES: ${{ inputs.services }}
+        run: |
+          echo "environment=$TARGET_ENV" >> "$GITHUB_OUTPUT"
+          echo "ref=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+          python3 deploy/plan.py --mode deploy --services "$SERVICES" >> "$GITHUB_OUTPUT"
+
+  deploy:
+    needs: plan
+    if: needs.plan.outputs.matrix != '[]'
+    runs-on: ubuntu-latest
+    environment: ${{ needs.plan.outputs.environment }}
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      TARGET_ENV: ${{ needs.plan.outputs.environment }}
+      MATRIX: ${{ needs.plan.outputs.matrix }}
+      ACR_NAME: ${{ vars.ACR_NAME }}
+      AKS_NAMESPACE: ${{ vars.AKS_NAMESPACE }}
+      CHART: deploy/chart
+      VALUES_ROOT: deploy/values
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.plan.outputs.ref }}
+
+      - name: Azure login (OIDC)
+        uses: azure/login@v2
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+      - uses: azure/setup-helm@v4
+        with:
+          version: v3.15.4
+      - uses: azure/setup-kubectl@v4
+      - uses: azure/use-kubelogin@v1
+      - name: Set AKS context
+        uses: azure/aks-set-context@v4
+        with:
+          resource-group: ${{ vars.AKS_RESOURCE_GROUP }}
+          cluster-name: ${{ vars.AKS_CLUSTER_NAME }}
+          use-kubelogin: "true"
+
+      - name: Pre-deployment checks
+        run: |
+          echo "$MATRIX" | python3 -c 'import json,sys; [print(s["name"], s["image"], s["tag"]) for s in json.load(sys.stdin)]' > services.txt
+          kubectl get namespace "$AKS_NAMESPACE" -o name || { echo "::error::namespace $AKS_NAMESPACE does not exist"; exit 1; }
+          for res in deployments services configmaps; do
+            [ "$(kubectl auth can-i create $res -n "$AKS_NAMESPACE")" = yes ] || { echo "::error::cannot create $res in $AKS_NAMESPACE"; exit 1; }
+          done
+          while read -r name image tag; do
+            az acr repository show --name "$ACR_NAME" --image "$image:$tag" -o none \
+              || { echo "::error::$image:$tag not in $ACR_NAME. Run CI (build_all) for this commit first."; exit 1; }
+          done < services.txt
+
+      - name: Helm rolling deployment
+        run: |
+          echo "## Deployment to $TARGET_ENV" >> "$GITHUB_STEP_SUMMARY"
+          echo "| Service | Image | Result |" >> "$GITHUB_STEP_SUMMARY"
+          echo "|---|---|---|" >> "$GITHUB_STEP_SUMMARY"
+          status=0
+          while read -r name image tag; do
+            base="$VALUES_ROOT/$name.yaml"; envf="$VALUES_ROOT/$name.$TARGET_ENV.yaml"
+            args=(-f "$base"); [ -f "$envf" ] && args+=(-f "$envf")
+            # --atomic rolls this release back to its previous revision if the rollout fails.
+            if helm upgrade --install "$name" "$CHART" -n "$AKS_NAMESPACE" "${args[@]}" \
+                 --set image.registry="$ACR_NAME.azurecr.io" --set image.repository="$image" --set image.tag="$tag" \
+                 --wait --timeout 10m --atomic --history-max 10; then
+              echo "| $name | $image:$tag | deployed |" >> "$GITHUB_STEP_SUMMARY"
+            else
+              echo "| $name | $image:$tag | FAILED (rolled back) |" >> "$GITHUB_STEP_SUMMARY"; status=1
+            fi
+          done < services.txt
+          exit $status
+
+      - name: Post-deployment verification
+        if: always() && hashFiles('services.txt') != ''
+        run: |
+          fail=0
+          while read -r name image tag; do
+            kubectl rollout status "deployment/$name" -n "$AKS_NAMESPACE" --timeout 120s || fail=1
+            kubectl get pods -n "$AKS_NAMESPACE" -l "app.kubernetes.io/instance=$name" \
+              -o custom-columns=POD:.metadata.name,READY:.status.containerStatuses[*].ready,RESTARTS:.status.containerStatuses[*].restartCount,IMAGE:.spec.containers[*].image
+            eps=$(kubectl get endpoints "$name" -n "$AKS_NAMESPACE" -o jsonpath='{.subsets[*].addresses[*].ip}')
+            [ -n "$eps" ] || { echo "::error::$name has no ready endpoints"; fail=1; }
+          done < services.txt
+          exit $fail

@@ -1,29 +1,48 @@
 # cicd-ai-skill
 
-CI/CD agent skills for Claude Code, from the Data Ops agent skills workshop (Station D:
-CI/CD setup, git in the cloud).
+A Claude Code skill for CI/CD on Azure Kubernetes Service, from the Data Ops agent skills
+workshop (Station D: CI/CD setup, git in the cloud).
 
 Agents generate, validators decide, humans approve.
 
-## Skills
+## gating-aks-pipelines
 
-| Skill | Use it when | What it produces |
+One skill, two modes:
+
+| Mode | Ask Claude | What happens |
 |---|---|---|
-| [gating-pipelines](skills/gating-pipelines/SKILL.md) | Any repo needs a CI/CD workflow, or an existing workflow must be checked | One workflow that runs lint and tests on every push and pull request and gates the deploy job behind the tests. It is validated with actionlint plus a gate check before any pull request opens. |
-| [deploying-to-aks](skills/deploying-to-aks/SKILL.md) | A microservices app must go to an existing AKS cluster | Repo inventory, Dockerfiles (with approval), `ci-cd.yml` (lint → test → build/scan/push → deploy-dev / promote), Helm chart, per-environment values, a pre-deploy gate, an approved deploy and post-deploy checks. Its workflow passes the same gate. |
+| **Create** | "Set up CI/CD for this repo on our existing AKS cluster." | Scans the repo, then creates the pipeline (`.github/workflows/ci-cd.yml`, Dockerfiles, Helm chart). It runs the gate on what it created, flags every issue, repairs and re-checks, then validates and deploys only with your approval. |
+| **Audit** | "Scan this repo for gating issues." | Read-only. Checks every workflow in `.github/workflows/` and lists each gating issue with its fix. |
 
-Both skills share one validator for workflows. actionlint proves the file is valid GitHub
-Actions, and the gate check proves it gates: tests on every push, lint on every PR, every
-deploy job `needs:` the tests and waits for an environment, and no secret is read by name.
+**The gate** is actionlint plus 7 rules:
+- tests run on every push;
+- lint runs on every pull request;
+- every deploy job `needs:` the tests;
+- every deploy job waits for an environment approval;
+- no step reads a secret by name.
+
+It runs on the generated pipeline before any pull request opens, again before deploy, and
+inside the generated pipeline's own lint job on every push and pull request.
+
+The generated pipeline:
+
+```
+lint + gate ─┐
+plan ────────┴─> test (per service) ─> build · scan · push ─> deploy-dev   (push to main)
+                       └──────────────────────────────────────> promote      (manual: sit/uat/prod)
+```
+
+The skill never creates or changes clusters, never invents commands, never handles secrets,
+and never deploys without a READY report and your explicit approval. Every decision is a
+clickable question, with "Other" to type your own answer.
 
 ## Install
 
 You need [Claude Code](https://code.claude.com), git, curl and Python 3.8+ on macOS or Linux.
-Nothing else: on first use the skill sets up PyYAML and fetches a pinned, checksum-verified
-[actionlint](https://github.com/rhysd/actionlint) release into `~/.cache/gating-pipelines/`.
-If actionlint is already installed (for example `brew install actionlint`), that copy is used.
+actionlint and PyYAML are set up automatically on first use (pinned, checksum-verified).
+`helm`, `kubectl`, `az` and `docker` are used when present.
 
-**As a plugin (recommended).** In Claude Code:
+In Claude Code:
 
 ```
 /plugin marketplace add Ranjith-Sigmoid/cicd-ai-skill
@@ -37,44 +56,47 @@ claude plugin marketplace add Ranjith-Sigmoid/cicd-ai-skill
 claude plugin install cicd-skills@cicd-ai-skill
 ```
 
-To update later: `claude plugin marketplace update cicd-ai-skill`.
+Update later with `claude plugin marketplace update cicd-ai-skill`.
 
-**As a plain skill folder.** Copy it into your personal skills, or into a repo's
-`.claude/skills/` so everyone working in that repo gets it:
+**As a plain folder** (personal, or in a repo's `.claude/skills/` for the whole team):
 
 ```bash
 git clone https://github.com/Ranjith-Sigmoid/cicd-ai-skill.git
-cp -R cicd-ai-skill/skills/gating-pipelines cicd-ai-skill/skills/deploying-to-aks ~/.claude/skills/
+cp -R cicd-ai-skill/skills/gating-aks-pipelines ~/.claude/skills/
 ```
 
 ## Use
 
-Open Claude Code in the repository that needs a pipeline and ask, for example:
+Open Claude Code in the application repo and ask in your own words (see the table above),
+or call the skill directly: `/cicd-skills:gating-aks-pipelines` (plugin) or
+`/gating-aks-pipelines` (folder).
 
-> Set up a CI pipeline for this repo that gates deploy on tests.
+## Run the gate without the agent
 
-To call a skill directly, use `/cicd-skills:gating-pipelines` or
-`/cicd-skills:deploying-to-aks` (plugin install), or `/gating-pipelines` and
-`/deploying-to-aks` (folder install). For AKS, ask for example: "Set up CI/CD for this repo
-on our existing AKS cluster."
-
-The skill scans the repo, shows the CI spec for you to confirm, writes
-`.github/workflows/ci.yml`, validates it, and asks before opening a pull request. It never
-merges or deploys.
-
-## Validate without the agent
+From `skills/gating-aks-pipelines`:
 
 ```bash
-cd skills/gating-pipelines
-bash scripts/validate.sh path/to/workflow.yml   # actionlint + gate check
-bash scripts/run_eval.sh                        # the evaluation: must end "EVAL: PASS"
-cd ../deploying-to-aks && bash scripts/run-validators.sh   # 103 automated cases, 0 failed
+bash scripts/audit-repo.sh <repo>                         # audit an existing repo
+bash scripts/validate-workflows.sh <workflow.yml>         # check one workflow
+bash scripts/run-validators.sh                            # the evaluation: 0 failed
 ```
 
-The worked example is a deploy job that lost its `needs:` line. actionlint passes it,
-the gate check rejects it, and the one-line fix restores the gate:
+Worked example: a deploy job lost its `needs:` line. actionlint passes it, the gate
+rejects it, and the one-line fix restores the gate.
 
 ```bash
-bash scripts/validate.sh assets/fixtures/worked-example/before.yml   # VALIDATOR: FAIL (GATE-NEEDS)
-bash scripts/validate.sh assets/fixtures/worked-example/after.yml    # VALIDATOR: PASS
+bash scripts/validate-workflows.sh assets/fixtures/gate/worked-example/before.yml   # VALIDATOR: FAIL (GATE-NEEDS)
+bash scripts/validate-workflows.sh assets/fixtures/gate/worked-example/after.yml    # VALIDATOR: PASS
+bash scripts/audit-repo.sh assets/fixtures/gate/legacy-repo                          # AUDIT: FAIL (12 issues)
 ```
+
+## What your platform team provides
+
+The skill checks these, read-only, but never creates them:
+- an AKS cluster with an attached ACR and a namespace;
+- a GitHub Actions identity with OIDC federated credentials, AcrPush, AKS Cluster User and namespace write;
+- the GitHub variables `AZURE_CLIENT_ID`, `AZURE_TENANT_ID`, `AZURE_SUBSCRIPTION_ID`,
+  `AKS_RESOURCE_GROUP`, `AKS_CLUSTER_NAME`, `AKS_NAMESPACE` and `ACR_NAME`;
+- GitHub environments (`dev`, `sit`, `uat`, `prod`) with required reviewers.
+
+Details are in `skills/gating-aks-pipelines/references/aks-configuration.md`.

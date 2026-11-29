@@ -1,7 +1,7 @@
 {
   "name": "cicd-skills",
-  "description": "CI/CD agent skills for Data Ops: gating-pipelines (a gated lint -> test -> deploy workflow for any repo) and deploying-to-aks (end-to-end CI/CD to an existing AKS cluster). Both are validated by actionlint plus a gate check.",
-  "version": "1.2.0",
+  "description": "gating-aks-pipelines: scans a repo, creates its CI/CD pipeline for an existing AKS cluster, runs the gate (actionlint + 7 rules) on what it created and flags every issue, and audits existing pipelines for gating issues.",
+  "version": "2.0.0",
   "author": {
     "name": "Ranjith G"
   },

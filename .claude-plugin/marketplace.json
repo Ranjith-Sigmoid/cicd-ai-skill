@@ -8,7 +8,7 @@
     {
       "name": "cicd-skills",
       "source": "./",
-      "description": "CI/CD agent skills: gating-pipelines and deploying-to-aks, both gated by actionlint plus a gate check."
+      "description": "gating-aks-pipelines: create a gated AKS CI/CD pipeline from a repo, or audit existing pipelines for gating issues."
     }
   ]
 }
