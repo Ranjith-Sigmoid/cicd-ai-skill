@@ -6,10 +6,11 @@ set -uo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 [ $# -gt 0 ] || { echo "usage: validate.sh <workflow.yml>..."; exit 2; }
 
-# actionlint is mandatory. Missing means the validator did not run.
-AL="${ACTIONLINT:-$(command -v actionlint || true)}"
+# actionlint is mandatory: use the installed one, or fetch the pinned release on first use.
+# If it still can't be had, the validator did not run, and says so.
+AL="$(bash "$HERE/get_actionlint.sh")" || AL=""
 if [ -z "$AL" ]; then
-  echo "[FAIL] actionlint not found. Install it (brew install actionlint, or see"
+  echo "[FAIL] actionlint unavailable and could not be fetched. Install it (brew install actionlint, or see"
   echo "       https://github.com/rhysd/actionlint/blob/main/docs/install.md) and re-run."
   echo "VALIDATOR: NOT RUN"
   exit 2

@@ -13,8 +13,10 @@ Agents generate, validators decide, humans approve.
 
 ## Install
 
-You need [Claude Code](https://code.claude.com), git, Python 3.8+ and
-[actionlint](https://github.com/rhysd/actionlint) (`brew install actionlint`).
+You need [Claude Code](https://code.claude.com), git, curl and Python 3.8+ on macOS or Linux.
+Nothing else: on first use the skill sets up PyYAML and fetches a pinned, checksum-verified
+[actionlint](https://github.com/rhysd/actionlint) release into `~/.cache/gating-pipelines/`.
+If actionlint is already installed (for example `brew install actionlint`), that copy is used.
 
 **As a plugin (recommended).** In Claude Code:
 

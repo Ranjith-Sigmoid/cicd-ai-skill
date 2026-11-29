@@ -2,7 +2,7 @@
 name: gating-pipelines
 description: Generates a GitHub Actions workflow for a repository that runs lint and tests on every push and pull request and gates the deploy job behind the tests, then proves it with actionlint plus a gate check before any pull request opens. Use when a repo needs a CI/CD pipeline, a workflow must run tests on push, a deploy job must depend on tests, or an existing workflow must be checked for a missing needs gate or secrets read by name.
 license: Proprietary. Internal Sigmoid Data Ops skill library.
-compatibility: Requires git, Python 3.8+ (PyYAML is set up automatically on first run) and actionlint on PATH. Targets GitHub Actions. Opening the pull request uses the gh CLI.
+compatibility: Requires git, curl and Python 3.8+ on macOS or Linux. PyYAML and a pinned, checksum-verified actionlint are set up automatically on first run (an installed actionlint is used if present). Targets GitHub Actions. Opening the pull request uses the gh CLI.
 allowed-tools: Read Glob Grep Write Edit AskUserQuestion Bash(python3:*) Bash(bash:*) Bash(actionlint:*) Bash(git status:*) Bash(git diff:*) Bash(git log:*)
 metadata:
   station: "D. CI/CD setup, git in the cloud"
@@ -65,8 +65,9 @@ For one repository, produce one workflow file such that:
    It refuses to overwrite an existing file. Pass `--force` only after the user agreed to the diff.
 4. **Validate, then repair.** `bash scripts/validate.sh <repo>/.github/workflows/ci.yml`.
    On failure: quote the failing line, make the smallest change that fixes it, re-run.
-   Stop after 5 rounds and report what still fails. Exit 2 means a tool is missing.
-   Report "not validated" and tell the user how to install it; never call it passed.
+   Stop after 5 rounds and report what still fails. Exit 2 means actionlint couldn't be
+   installed or fetched (for example, offline). Report "not validated" and tell the user how
+   to install it; never call it passed.
 5. **Open the pull request for human approval.** Ask first: "Validator passed. Open a pull
    request?" → *Create a branch and open the PR (Recommended)* · *Leave the file uncommitted* · *Show the file*.
    On yes: `git switch -c ci/gated-pipeline`, commit only the workflow file, push the branch,
@@ -79,6 +80,8 @@ To check an existing workflow instead of generating one, run step 4 on it and re
 `scripts/validate.sh <workflow.yml>` runs, in order:
 
 1. **actionlint**: syntax, expressions, unknown jobs in `needs:`, shell issues. Mandatory.
+   If it isn't installed, `scripts/get_actionlint.sh` fetches the pinned official release
+   into `~/.cache/gating-pipelines/` and checks its SHA-256 before use.
 2. **`scripts/check_gate.py`**: the rules actionlint doesn't know, one per scope line:
    GATE-PUSH, GATE-PR-LINT, GATE-TEST, GATE-DEPLOY, GATE-NEEDS, GATE-APPROVAL, GATE-SECRETS.
    Details and fixes are in `references/gate-rules.md`.

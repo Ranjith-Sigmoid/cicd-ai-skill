@@ -18,11 +18,9 @@ expect() {  # expect <id> <description> <want-exit> <must-contain> -- <command..
     printf '%s\n' "$out" | sed 's/^/           /' | tail -8; fail=$((fail+1))
   fi
 }
-al() { "${ACTIONLINT:-actionlint}" -no-color "$@"; }
-
-if ! command -v "${ACTIONLINT:-actionlint}" >/dev/null 2>&1; then
-  echo "[FAIL] actionlint not found; the evaluation cannot run. Install actionlint first."; echo "EVAL: NOT RUN"; exit 2
-fi
+AL_BIN="$(bash "$HERE/get_actionlint.sh")" || { echo "[FAIL] actionlint unavailable; the evaluation cannot run."; echo "EVAL: NOT RUN"; exit 2; }
+export ACTIONLINT="$AL_BIN"
+al() { "$AL_BIN" -no-color "$@"; }
 
 echo "Worked example: the deploy job lost its needs: line"
 expect WE-1 "actionlint alone passes the broken workflow" 0 "" -- al "$FX/worked-example/before.yml"
