@@ -1,0 +1,2 @@
+{"ok": false, "vulnerabilities": [
+ {"id": "SNYK-JS-LODASH-1", "severity": "medium", "packageName": "lodash", "version": "4.17.15"}]}

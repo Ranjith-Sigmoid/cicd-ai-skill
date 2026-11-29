@@ -1,0 +1,9 @@
+replicaCount: 1
+podDisruptionBudget:
+  enabled: false
+ingress:
+  hosts:
+    - host: shop-dev.example.com
+      paths:
+        - path: /
+          pathType: Prefix

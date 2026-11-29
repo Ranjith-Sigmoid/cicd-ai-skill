@@ -1,0 +1,147 @@
+# Defaults for one microservice. Per-service overrides live in the app repo at
+# deploy/helm/values/<service>/values.yaml, and per-environment overrides in
+# values-<env>.yaml next to it. No secrets in this file, ever.
+
+nameOverride: ""
+fullnameOverride: ""
+
+replicaCount: 2
+
+image:
+  registry: ""            # set by the pipeline: <ACR_NAME>.azurecr.io
+  repository: ""          # e.g. orders-api (required)
+  tag: ""                 # set by the pipeline: immutable tag (git SHA). Required.
+  pullPolicy: IfNotPresent
+
+imagePullSecrets: []      # not needed when the ACR is attached to the cluster
+
+serviceAccount:
+  create: true
+  name: ""
+  annotations: {}
+  automountToken: false
+  workloadIdentity:
+    enabled: false
+    clientId: ""          # user-assigned managed identity client ID (an identifier, not a secret)
+
+podAnnotations: {}
+podLabels: {}
+
+containerPort: 8080
+command: []
+args: []
+
+service:
+  type: ClusterIP
+  port: 80
+
+# Non-secret configuration -> ConfigMap -> env vars.
+env: {}
+#  LOG_LEVEL: info
+#  CATALOG_API_URL: http://catalog-api
+
+# References to Kubernetes Secrets that already exist (created out-of-band).
+secretEnv: []
+#  - name: DB_PASSWORD
+#    secretName: orders-db
+#    key: password
+
+# Azure Key Vault via the Secrets Store CSI driver + workload identity.
+# Synced into a Kubernetes Secret named <fullname>-kv and exposed as env vars.
+keyVault:
+  enabled: false
+  name: ""                # Key Vault name
+  tenantId: ""
+  objects: []
+#   - objectName: orders-db-password   # secret name in Key Vault
+#     envName: DB_PASSWORD             # env var in the container
+
+probes:
+  path: /health           # replace with the service's real health endpoint
+  readinessPath: ""       # defaults to probes.path
+  port: http
+  startup:
+    enabled: true
+    failureThreshold: 30
+    periodSeconds: 5
+  liveness:
+    initialDelaySeconds: 0
+    periodSeconds: 15
+    timeoutSeconds: 3
+    failureThreshold: 3
+  readiness:
+    periodSeconds: 10
+    timeoutSeconds: 3
+    failureThreshold: 3
+
+resources:
+  requests:
+    cpu: 100m
+    memory: 128Mi
+  limits:
+    memory: 256Mi
+
+strategy:
+  type: RollingUpdate
+  rollingUpdate:
+    maxUnavailable: 0
+    maxSurge: 25%
+
+autoscaling:
+  enabled: false
+  minReplicas: 2
+  maxReplicas: 5
+  targetCPUUtilizationPercentage: 70
+
+podDisruptionBudget:
+  enabled: true
+  minAvailable: 1
+
+podSecurityContext:
+  runAsNonRoot: true
+  runAsUser: 10001
+  runAsGroup: 10001
+  fsGroup: 10001
+  seccompProfile:
+    type: RuntimeDefault
+
+securityContext:
+  allowPrivilegeEscalation: false
+  readOnlyRootFilesystem: true
+  capabilities:
+    drop: ["ALL"]
+
+# Writable scratch dirs when readOnlyRootFilesystem is true.
+tmpDirs:
+  - /tmp
+
+ingress:
+  enabled: false
+  className: ""           # e.g. webapprouting.kubernetes.azure.com (AKS app routing) or nginx
+  annotations: {}
+  hosts: []
+#   - host: shop.dev.example.com
+#     paths:
+#       - path: /
+#         pathType: Prefix
+  tls: []
+#   - secretName: shop-tls
+#     hosts: [shop.dev.example.com]
+
+networkPolicy:
+  enabled: true
+  # Releases (Helm release names) in this namespace allowed to call this service.
+  allowFromReleases: []
+  # Namespaces allowed in (ingress controller). AKS app routing uses app-routing-system.
+  allowFromNamespaces: []
+  restrictEgress: false
+  # When restrictEgress is true: releases and CIDRs this service may call (DNS always allowed).
+  egressToReleases: []
+  egressCIDRs: []
+#   - cidr: 10.20.0.0/24     # e.g. private endpoint subnet of the managed database
+#     ports: [5432]
+
+nodeSelector: {}
+tolerations: []
+affinity: {}
+topologySpreadConstraints: []

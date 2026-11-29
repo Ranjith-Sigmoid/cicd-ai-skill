@@ -1,0 +1,26 @@
+services:
+  web:
+    build: ./frontend
+    ports: ["8080:8080"]
+    depends_on: [orders-api]
+  orders-api:
+    build: ./services/orders-api
+    ports: ["3000:3000"]
+    environment:
+      DATABASE_URL: postgres://shop:${POSTGRES_PASSWORD}@postgres:5432/orders
+      REDIS_URL: redis://redis:6379
+      CATALOG_API_URL: http://catalog-api:8000
+    depends_on: [postgres, redis, catalog-api]
+  catalog-api:
+    build: ./services/catalog-api
+    ports: ["8000:8000"]
+    environment:
+      DATABASE_URL: postgresql://shop:${POSTGRES_PASSWORD}@postgres:5432/catalog
+    depends_on: [postgres]
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: shop
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+  redis:
+    image: redis:7-alpine

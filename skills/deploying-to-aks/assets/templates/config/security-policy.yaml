@@ -1,0 +1,14 @@
+# Vulnerability severity policy. Copied to the app repo as deploy/security-policy.yaml.
+# Actions: block (fail the pipeline), warn (report, do not fail), report (informational).
+# CRITICAL must always be 'block'. HIGH is the team's decision (default: block).
+thresholds:
+  critical: block
+  high: block
+  medium: warn
+  low: report
+
+# Time-boxed exceptions. Expired entries stop applying automatically.
+ignore: []
+#  - id: CVE-2025-12345
+#    until: 2026-12-31
+#    reason: "No fix released; not reachable in our usage. Ticket SEC-123."

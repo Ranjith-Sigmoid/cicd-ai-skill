@@ -33,6 +33,7 @@ expect R-2 "push filtered to one branch"    1 "GATE-PUSH"     -- "$V" "$FX/push-
 expect R-3 "no lint job, no PR trigger"     1 "GATE-PR-LINT"  -- "$V" "$FX/no-lint.yml"
 expect R-4 "deploy without approval gate"   1 "GATE-APPROVAL" -- "$V" "$FX/no-approval.yml"
 expect R-5 "actionlint catches a bad needs" 1 "actionlint rejected" -- "$V" "$FX/actionlint-error.yml"
+expect R-6 "reviewed secret exception is reported, not hidden" 0 "[ALLOWED] GATE-SECRETS" -- "$V" --allow-secret DEPLOY_TOKEN "$FX/secret-by-name.yml"
 
 echo "Generated workflow (scan -> render -> validate)"
 cp -R "$FX/sample-repo" "$WORK/repo"

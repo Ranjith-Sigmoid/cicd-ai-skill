@@ -1,0 +1,1 @@
+{ "name": "@acme/ui-kit", "version": "1.0.0", "main": "dist/index.js", "dependencies": { "react": "^18.3.1" } }

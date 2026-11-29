@@ -1,0 +1,12 @@
+# UAT: production-like. Manual promotion with approval.
+replicaCount: 2
+autoscaling:
+  enabled: true
+  minReplicas: 2
+  maxReplicas: 4
+keyVault:
+  name: __UAT_KEYVAULT_NAME__
+  tenantId: __TENANT_ID__
+serviceAccount:
+  workloadIdentity:
+    clientId: __UAT_WORKLOAD_IDENTITY_CLIENT_ID__

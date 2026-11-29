@@ -1,0 +1,7 @@
+replicaCount: 2
+ingress:
+  hosts:
+    - host: shop-uat.example.com
+      paths:
+        - path: /
+          pathType: Prefix

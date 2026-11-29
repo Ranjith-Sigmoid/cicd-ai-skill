@@ -1,12 +1,14 @@
 {
   "name": "cicd-ai-skill",
   "description": "Sigmoid Data Ops CI/CD agent skills.",
-  "owner": { "name": "Ranjith G" },
+  "owner": {
+    "name": "Ranjith G"
+  },
   "plugins": [
     {
       "name": "cicd-skills",
       "source": "./",
-      "description": "CI/CD agent skills: gating-pipelines (lint -> test -> deploy, gated by actionlint plus a gate check)."
+      "description": "CI/CD agent skills: gating-pipelines and deploying-to-aks, both gated by actionlint plus a gate check."
     }
   ]
 }

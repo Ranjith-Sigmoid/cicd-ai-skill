@@ -1,0 +1,8 @@
+# SIT: integration testing. Manual promotion with approval.
+replicaCount: 2
+keyVault:
+  name: __SIT_KEYVAULT_NAME__
+  tenantId: __TENANT_ID__
+serviceAccount:
+  workloadIdentity:
+    clientId: __SIT_WORKLOAD_IDENTITY_CLIENT_ID__

@@ -43,7 +43,7 @@ For one repository, produce one workflow file such that:
 - **Ask first** (with AskUserQuestion; recommended option first, the tool adds "Other"):
   the deploy command when the repo has none, replacing or editing an existing workflow,
   creating the branch and opening the pull request.
-- **Never:** reference `secrets.*`, use `secrets: inherit`, remove the `needs:` gate to
+- **Never:** reference `secrets.*` (unless the user accepts a named exception: `validate.sh --allow-secret NAME`, reported as ALLOWED), use `secrets: inherit`, remove the `needs:` gate to
   make something pass, skip actionlint, or run a deploy.
 
 ## Method
@@ -103,7 +103,7 @@ Restoring that one line (`after.yml`) passes both. That rejection is what this s
 
 ## Evaluation
 
-`bash scripts/run_eval.sh` runs the worked example, one failing fixture per rule, and a
+`bash scripts/run_eval.sh` runs the worked example, one failing fixture per rule, the secret exception, and a
 full scan, render and validate on `assets/fixtures/sample-repo`. It must end `EVAL: PASS`.
 
 ## Report

@@ -1,10 +1,18 @@
 #!/usr/bin/env bash
 # The validator: actionlint, then the gate check. Both must pass.
-# Usage: scripts/validate.sh <workflow.yml>...
+# Usage: scripts/validate.sh [--allow-secret NAME]... <workflow.yml>...
+#        --allow-secret: a reviewed exception for one named secret (reported, never hidden)
 # Exit:  0 pass, 1 a check failed, 2 a tool is missing (never skipped silently).
 set -uo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
-[ $# -gt 0 ] || { echo "usage: validate.sh <workflow.yml>..."; exit 2; }
+GATE_OPTS=(); FILES=()
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --allow-secret) GATE_OPTS+=(--allow-secret "${2:-}"); shift 2 ;;
+    *) FILES+=("$1"); shift ;;
+  esac
+done
+[ ${#FILES[@]} -gt 0 ] || { echo "usage: validate.sh [--allow-secret NAME]... <workflow.yml>..."; exit 2; }
 
 # actionlint is mandatory: use the installed one, or fetch the pinned release on first use.
 # If it still can't be had, the validator did not run, and says so.
@@ -33,14 +41,14 @@ fi
 
 rc=0
 echo "--- 1/2 actionlint"
-if "$AL" -no-color "$@"; then
+if "$AL" -no-color "${FILES[@]}"; then
   echo "[PASS] actionlint"
 else
   echo "[FAIL] actionlint rejected the workflow"
   rc=1
 fi
 echo "--- 2/2 gate check"
-"$PY" "$HERE/check_gate.py" "$@" || rc=1
+"$PY" "$HERE/check_gate.py" ${GATE_OPTS[@]+"${GATE_OPTS[@]}"} "${FILES[@]}" || rc=1
 
 [ $rc -eq 0 ] && echo "VALIDATOR: PASS" || echo "VALIDATOR: FAIL"
 exit $rc

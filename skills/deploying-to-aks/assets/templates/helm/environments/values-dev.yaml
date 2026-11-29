@@ -1,0 +1,17 @@
+# DEV: low cost, fast feedback. Deployed automatically after CI on main.
+replicaCount: 1
+podDisruptionBudget:
+  enabled: false
+autoscaling:
+  enabled: false
+resources:
+  requests: {cpu: 50m, memory: 96Mi}
+  limits: {memory: 256Mi}
+env:
+  LOG_LEVEL: debug
+keyVault:
+  name: __DEV_KEYVAULT_NAME__
+  tenantId: __TENANT_ID__
+serviceAccount:
+  workloadIdentity:
+    clientId: __DEV_WORKLOAD_IDENTITY_CLIENT_ID__

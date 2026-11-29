@@ -1,0 +1,4 @@
+{"SchemaVersion": 2, "Results": [
+ {"Target": "package-lock.json", "Vulnerabilities": [
+  {"VulnerabilityID": "CVE-2024-1111", "PkgName": "express", "InstalledVersion": "4.17.1", "Severity": "HIGH"},
+  {"VulnerabilityID": "CVE-2024-2222", "PkgName": "debug", "InstalledVersion": "2.6.8", "Severity": "LOW"}]}]}

@@ -1,0 +1,13 @@
+replicaCount: 3
+autoscaling:
+  enabled: true
+  minReplicas: 3
+  maxReplicas: 10
+podDisruptionBudget:
+  minAvailable: 2
+keyVault:
+  name: kv-shop-prod
+  tenantId: aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee
+serviceAccount:
+  workloadIdentity:
+    clientId: 465f2b97-3651-512e-9fe3-0909774be298

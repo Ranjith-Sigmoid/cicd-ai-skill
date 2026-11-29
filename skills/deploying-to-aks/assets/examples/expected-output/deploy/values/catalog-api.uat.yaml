@@ -1,0 +1,7 @@
+replicaCount: 2
+keyVault:
+  name: kv-shop-uat
+  tenantId: aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee
+serviceAccount:
+  workloadIdentity:
+    clientId: 04afa3c9-fdf8-551b-8230-ee8ee7ccb49d

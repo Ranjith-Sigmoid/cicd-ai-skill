@@ -12,7 +12,9 @@ gates correctly. Every rule maps to one line of the scope statement:
   GATE-APPROVAL  every deploy job uses an environment, so a human approves it
   GATE-SECRETS   no step, job or workflow reads a secret by name
 
-Usage: check_gate.py <workflow.yml>...
+Usage: check_gate.py [--allow-secret NAME]... <workflow.yml>...
+  --allow-secret NAME  a reviewed exception for one named secret (e.g. a scanner token the
+                       user accepted). It is reported as ALLOWED, never silently ignored.
 Exit:  0 all rules pass, 1 a rule failed, 2 the file could not be read.
 """
 import os
@@ -32,8 +34,10 @@ LINT_RE = re.compile(
     r"\b(actionlint|eslint|npm run lint|yarn lint|pnpm (run )?lint|ruff|flake8|pylint|black --check|"
     r"golangci-lint|go vet|checkstyle|spotless(Check)?|dotnet format|cargo clippy|make lint|hadolint)")
 DEPLOY_RE = re.compile(
-    r"\b(deploy|helm (upgrade|install)|kubectl (apply|rollout|set image)|terraform apply|"
-    r"az (webapp|functionapp|containerapp)\b|aws (ecs|lambda|s3 sync)|gcloud (run|app) deploy)", re.I)
+    r"(\bhelm (upgrade|install)\b|\bkubectl (apply|rollout|set image)\b|\bterraform apply\b|"
+    r"\baz (webapp|functionapp|containerapp)\b|\baws (ecs|lambda|s3 sync)\b|\bgcloud (run|app) deploy\b|"
+    r"\b(make|npm run|yarn|pnpm) deploy\b|[\w./-]*deploy[\w-]*\.sh\b|azure/(k8s|webapps)-deploy)", re.I)
+TEST_JOB_NAME_RE = re.compile(r"^(unit[-_]?)?tests?([-_].*)?$|[-_]tests?$", re.I)
 SECRET_RE = re.compile(r"\bsecrets\s*(\.\s*([A-Za-z_][A-Za-z0-9_]*)|\[\s*['\"]([^'\"]+)['\"]\s*\])")
 
 
@@ -66,7 +70,7 @@ def triggers(doc):
     return on if isinstance(on, dict) else {}
 
 
-def check(path):
+def check(path, allowed=()):
     fails = []
     try:
         with open(path, encoding="utf-8") as fh:
@@ -95,7 +99,7 @@ def check(path):
                           "remove the filter (or use branches: ['**'])"))
 
     lint_jobs = [j for j, v in jobs.items() if "lint" in j.lower() or LINT_RE.search(job_text(v))]
-    test_jobs = [j for j, v in jobs.items() if TEST_RE.search(job_text(v))]
+    test_jobs = [j for j, v in jobs.items() if TEST_RE.search(job_text(v)) or TEST_JOB_NAME_RE.search(j)]
     deploy_jobs = [j for j, v in jobs.items()
                    if j not in test_jobs and j not in lint_jobs
                    and ("deploy" in j.lower() or (isinstance(v, dict) and v.get("environment"))
@@ -136,7 +140,11 @@ def check(path):
         if line.lstrip().startswith("#"):
             continue
         for m in SECRET_RE.finditer(line):
-            fails.append(("GATE-SECRETS", "line %d" % n, "reads secret '%s' by name" % (m.group(2) or m.group(3)),
+            name = m.group(2) or m.group(3)
+            if name in allowed:
+                print("[ALLOWED] GATE-SECRETS line %d: '%s' read by name under a reviewed exception" % (n, name))
+                continue
+            fails.append(("GATE-SECRETS", "line %d" % n, "reads secret '%s' by name" % name,
                           "use OIDC (id-token: write), vars.*, or github.token instead"))
         if re.search(r"^\s*secrets:\s*inherit\b", line):
             fails.append(("GATE-SECRETS", "line %d" % n, "passes all secrets to a called workflow (secrets: inherit)",
@@ -152,13 +160,20 @@ def check(path):
     return fails
 
 
-def main(paths):
+def main(argv):
+    allowed, paths = [], []
+    it = iter(argv)
+    for a in it:
+        if a == "--allow-secret":
+            allowed.append(next(it, ""))
+        else:
+            paths.append(a)
     if not paths:
         print(__doc__)
         return 2
     total, unreadable = 0, False
     for p in paths:
-        r = check(p)
+        r = check(p, tuple(allowed))
         if r is None:
             unreadable = True
         else:

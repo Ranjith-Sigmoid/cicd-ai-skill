@@ -1,0 +1,9 @@
+name: infra
+on: [workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  provision:
+    runs-on: ubuntu-latest
+    steps:
+      - run: az aks create -g rg -n aks-new --node-count 3

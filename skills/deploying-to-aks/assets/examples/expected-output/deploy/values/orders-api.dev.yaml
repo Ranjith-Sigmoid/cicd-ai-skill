@@ -1,0 +1,9 @@
+replicaCount: 1
+podDisruptionBudget:
+  enabled: false
+keyVault:
+  name: kv-shop-dev
+  tenantId: aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee
+serviceAccount:
+  workloadIdentity:
+    clientId: e41b7231-0cea-5331-8bf1-fd04d5064235

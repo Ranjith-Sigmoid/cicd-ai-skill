@@ -1,0 +1,6 @@
+apiVersion: v2
+name: microservice
+description: Generic chart for one stateless microservice on AKS. Deploy once per service with that service's values files.
+type: application
+version: 0.1.0
+appVersion: "0.1.0"

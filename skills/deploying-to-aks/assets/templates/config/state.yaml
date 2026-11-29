@@ -1,0 +1,41 @@
+# Skill working state, kept in the app repo at .aks-cicd/state.yaml (git-ignored).
+# The skill reads this at the start of every step and updates it after each
+# decision, so it never asks the same question twice. No secrets here.
+version: 1
+application:
+  name: null
+  inventory_file: .aks-cicd/inventory.json
+  confirmed_services: []        # names the user confirmed as deployable services
+  excluded_components: []       # paths the user said are not services (libraries, tools)
+steps:                          # pending | in_progress | done | skipped | blocked
+  discovery: pending
+  aks_configuration: pending
+  dockerfiles: pending
+  vulnerability_scanning: pending
+  code_quality: pending
+  secrets_config: pending
+  environments: pending
+  ci_pipeline: pending
+  kubernetes_config: pending
+  predeploy_validation: pending
+  deployment: pending
+  postdeploy_validation: pending
+decisions:
+  dockerfile_generation: null   # approved | declined | not_needed
+  pending_services: []          # services blocked on a missing Dockerfile
+  scanner: null                 # existing:<tool> | trivy | snyk | aqua | none
+  severity_policy: deploy/security-policy.yaml
+  code_quality: null            # existing:<tool> | codeql | sonarqube | sonarcloud | none
+  secrets_backend: null         # keyvault-csi | existing-k8s-secrets | none-needed
+  environments: []              # e.g. [dev, sit, uat, prod]
+  auto_deploy: [dev]
+  approval_required: [sit, uat, prod]
+  deployment_format: null       # helm | existing-manifests
+  ingress_class: null
+aks:
+  variables_file: null          # e.g. .aks-cicd/aks-dev.env (identifiers only)
+  access_check: null            # pass | fail | not_run   (+ date)
+deployment:
+  last_validation_report: null
+  last_approval: null           # exact confirmation text + timestamp
+  last_result: null

@@ -1,0 +1,6 @@
+apiVersion: containerservice.azure.com/v1api20231001
+kind: ManagedCluster
+metadata:
+  name: aks-new
+spec:
+  location: westeurope
