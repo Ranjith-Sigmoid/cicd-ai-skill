@@ -3,7 +3,7 @@ name: master-devops-agent
 description: Plans and builds the deployment of an existing application to Azure, AWS or GCP. Analyses the codebase, loads the client's standards, asks only missing questions, recommends a deployment service (Kubernetes only when it fits), gets per-skill consent, delegates Docker/IaC/Kubernetes/CI-CD work to specialists, validates every file and hands over deployment steps. Also routes CI/CD, Kubernetes and cloud troubleshooting. Use when the user wants to deploy, containerize, host, set up infrastructure or pipelines for an app, pick between services like App Service, Container Apps, ECS, Lambda, Cloud Run or AKS/EKS/GKE, or investigate a failed deployment.
 argument-hint: "[path to app repo] [client-id]"
 metadata:
-  version: 0.2.1
+  version: 0.2.2
   owner: Sigmoid DevOps
 ---
 
