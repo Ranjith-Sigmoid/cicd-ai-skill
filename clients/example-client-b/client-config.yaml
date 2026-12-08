@@ -1,12 +1,13 @@
 # EXAMPLE profile (fictional client) — copy this folder to start a real one.
 client_id: example-client-b
 display_name: Example Client B (AWS, CloudFormation, Azure DevOps)
+aliases: [Client B]
 clouds_allowed: [aws]
 default_cloud: aws
 approved_services: [aws-ecs, aws-lambda, aws-eks]
 approved_regions: {aws: [us-east-1, us-west-2]}
 iac: {allowed: [cloudformation], default: cloudformation}
-cicd: {allowed: [azure-pipelines], default: azure-pipelines, require_approval_for: [prod], auth: AWS service connection using OIDC role assumption}
+cicd: {allowed: [azure-pipelines], default: azure-pipelines, require_approval_for: [prod], auth: AWS service connection using OIDC role assumption, action_pinning: tag}
 registry: {type: ecr, naming: "clb/{app}"}
 naming: {pattern: "clb-{app}-{env}-{type}", examples: [clb-orders-dev-svc, clb-orders-prod-alb]}
 tags: {required: {Owner: "<team>", CostCenter: "<code>", Environment: "{env}", Application: "{app}"}}

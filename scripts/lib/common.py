@@ -14,7 +14,7 @@ SECRET_PATTERNS = [
     ("connection-string-password", re.compile(r"(?i)\b(?:password|pwd)\s*=\s*(?!var\.|local\.|data\.|module\.|each\.)([^;\s'\"]{6,})")),
     ("url-credentials", re.compile(r"[a-z][a-z0-9+.-]*://[^/\s:@]+:([^/\s:@]{4,})@")),
     ("google-api-key", re.compile(r"\bAIza[0-9A-Za-z\-_]{35}\b")),
-    ("generic-assignment", re.compile(r"(?i)\b(?:secret|token|api[_-]?key|password|passwd|client[_-]?secret)\b\s*[:=]\s*['\"]?(?!\$\{|\$\(|<|\{\{|null|none|changeme|example|\*\*\*)([A-Za-z0-9/+_\-]{12,})")),
+    ("generic-assignment", re.compile(r"(?i)(?<![a-z0-9])(?:secret|token|api[_-]?key|password|passwd|client[_-]?secret)(?![a-z0-9])['\"]?\s*[:=]\s*['\"]?(?!\$\{|\$\(|<|\{\{|null|none|changeme|example|\*\*\*)([A-Za-z0-9/+_\-]{12,})")),
 ]
 
 

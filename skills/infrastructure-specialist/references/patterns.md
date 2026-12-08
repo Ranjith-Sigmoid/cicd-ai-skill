@@ -4,6 +4,12 @@ Minimum resource sets. Names and tags come from the client profile.
 
 ## Azure (Terraform azurerm ~> 3.100 or 4.x — match what the repo uses)
 
+azurerm 4.x needs `subscription_id` in the provider block (or `ARM_SUBSCRIPTION_ID`); use a variable, never a literal. Prefer the 4.x argument names (`rbac_authorization_enabled`, `enabled_metric`) — the old ones validate with deprecation warnings.
+
+Key Vault secret names allow letters, digits and dashes only: map env var names (`DATABASE_URL`) to `DATABASE-URL` in a variable and reference by that name; `validate_plan.py` lists the mapping under `derived`. Key Vault names are 3–24 chars: use the client's `naming.env_codes` / `region_codes` (e.g. `staging` → `stg`).
+
+Private registry (ACR/ECR/Artifact Registry with private endpoint, as most client policies want) is unreachable from GitHub-hosted runners: say so, and pair it with self-hosted runners in the VNet (see cicd-specialist) or an explicitly approved public-access exception for non-prod. First deploy order: registry → push first image → apps.
+
 **Container Apps**: `azurerm_resource_group`, `azurerm_log_analytics_workspace`, `azurerm_container_registry` (admin disabled), `azurerm_user_assigned_identity`, `azurerm_role_assignment` (AcrPull on the registry for the identity), `azurerm_container_app_environment` (VNet `infrastructure_subnet_id` when private), `azurerm_container_app` (identity, `registry { identity = ... }`, `ingress { external_enabled, target_port }`, `template { min_replicas, max_replicas, http_scale_rule or custom_scale_rule }`, secrets as `key_vault_secret_id` + identity). Jobs: `azurerm_container_app_job` for scheduled/event work.
 
 **App Service**: `azurerm_service_plan` (os_type Linux, sku from traffic), `azurerm_linux_web_app` (`site_config.application_stack` node/python/java/dotnet, `always_on`, `health_check_path`, identity, app settings with `@Microsoft.KeyVault(SecretUri=...)` references), `azurerm_linux_web_app_slot` for staging, `azurerm_application_insights`.

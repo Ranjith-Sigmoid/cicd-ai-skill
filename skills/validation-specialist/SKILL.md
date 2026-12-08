@@ -17,10 +17,12 @@ Rules: `${CLAUDE_PLUGIN_ROOT}/instructions/validation-rules.md`.
    "${CLAUDE_PLUGIN_ROOT}/scripts/run.sh" validate_artifacts.py <repo> --json <repo>/.devops/validation-report.json
    ```
    Add `--allow-network` only if the user granted permission for provider downloads (C) — needed for `terraform validate`.
+   The validator reads `.devops/deployment-plan.yaml` to load the client's CI rules (e.g. `cicd.action_pinning: sha` makes tag-pinned actions fail); pass `--plan` if the plan lives elsewhere.
+   Per-area reports (parallel agents): `--only infra --json .devops/validation-report-infra.json`, `--only Dockerfile,.dockerignore,.github --json .devops/validation-report-cicd.json`. The secret scan is scoped the same way, so one area never fails on another area's files.
 3. For each `failed` result: read the detail, hand the fix back to the owning specialist (or fix directly if trivial and within D), re-run.
 4. For `blocked`: name the missing tool and its install command. Installing is permission C; ask, do not install.
 5. For `not_executed`: say which permission would enable it (usually E: cloud or CI access) and the exact command the user can run themselves (e.g. `terraform plan`, `az deployment group what-if`, `glab ci lint`).
-6. Record the results in the plan: `bash ${CLAUDE_PLUGIN_ROOT}/scripts/run.sh record_validation.py .devops/deployment-plan.yaml .devops/validation-report.json` (sets `validation.results` and `validation.report`).
+6. Before handover, run one full-repo report (no `--only`) so nothing falls between areas. Record the results in the plan: `bash ${CLAUDE_PLUGIN_ROOT}/scripts/run.sh record_validation.py .devops/deployment-plan.yaml .devops/validation-report.json` (several reports may be passed; later ones replace earlier rows for the same check and target).
 
 Report as a table:
 
@@ -28,7 +30,7 @@ Report as a table:
 |---|---|---|---|
 | terraform fmt | infra | passed | |
 | terraform validate | infra | not executed | needs provider download (permission C) |
-| hadolint | Dockerfile | blocked | not installed: `brew install hadolint` |
+| hadolint | Dockerfile | blocked | not installed: `brew install hadolint` (permission C) |
 | dockerfile rules | Dockerfile | passed | |
 
 Overall: `passed` only if every check passed. Otherwise `incomplete` (something blocked or not executed) or `failed`.

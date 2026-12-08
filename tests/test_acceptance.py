@@ -207,8 +207,10 @@ class S08_ValidationHonesty(Tmp):
     def test_shipped_templates_validate(self):
         repo = os.path.join(self.tmp, "repo")
         os.makedirs(os.path.join(repo, ".github", "workflows"))
-        for f in ("github-actions-container.yml", "github-actions-code-deploy.yml"):
-            shutil.copy(os.path.join(ROOT, "skills", "cicd-specialist", "assets", f), os.path.join(repo, ".github", "workflows", f))
+        for f, dest in (("github-actions-container.yml", "build.yml"), ("github-actions-deploy-env.yml", "deploy-env.yml"),
+                        ("github-actions-code-deploy.yml", "code.yml")):
+            shutil.copy(os.path.join(ROOT, "skills", "cicd-specialist", "assets", f), os.path.join(repo, ".github", "workflows", dest))
+        subprocess.run(["git", "init", "-q", repo])
         shutil.copy(os.path.join(ROOT, "skills", "cicd-specialist", "assets", "azure-pipelines-container.yml"), os.path.join(repo, "azure-pipelines.yml"))
         os.makedirs(os.path.join(repo, "k8s"))
         md = read(os.path.join(ROOT, "skills", "kubernetes-helm-specialist", "references", "baseline.md"))
@@ -346,10 +348,162 @@ class SecretScan(unittest.TestCase):
             "Password=Hunter2Hunter;Server=x": 1,
             "password: Sup3rS3cretValue2024": 1,
             "AKIAABCDEFGHIJKLMNOP": 1,
+            'API_TOKEN = "sk_live_abcdefghijklmnop1234"': 1,
+            '"client_secret": "abcdefghijklmnopqr"': 1,
+            'DB_PASSWORD = os.environ["X"]': 0,
+            'token_url = "https://login.example.com"': 0,
         }
         for text, expected in cases.items():
             with self.subTest(text=text):
                 self.assertEqual(min(len(common.find_secrets(text)), 1), expected)
+
+
+WF_TAGGED = """name: ci
+on: {push: {branches: [main]}}
+permissions: {contents: read}
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: pytest
+  deploy:
+    needs: test
+    runs-on: ubuntu-latest
+    environment: prod
+    steps:
+      - run: echo deploying
+"""
+WF_REUSABLE = """name: deploy-env
+on:
+  workflow_call:
+    inputs:
+      environment: {type: string, required: true}
+permissions: {contents: read}
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment: ${{ inputs.environment }}
+    steps:
+      - run: echo deploying
+"""
+WF_CALLER_NO_TEST_DEP = """name: ci
+on: {push: {branches: [main]}}
+permissions: {contents: read}
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - run: pytest
+  deploy-prod:
+    uses: ./.github/workflows/deploy-env.yml
+    with: {environment: prod}
+"""
+
+
+class ReviewFixes(Tmp):
+    """Fixes for the issues found in the end-to-end review."""
+
+    def repo_with(self, files, client=None):
+        repo = os.path.join(self.tmp, "repo")
+        for rel_path, text in files.items():
+            p = os.path.join(repo, rel_path)
+            os.makedirs(os.path.dirname(p), exist_ok=True)
+            with open(p, "w") as fh:
+                fh.write(text)
+        subprocess.run(["git", "init", "-q", repo])
+        if client:
+            os.makedirs(os.path.join(repo, ".devops"), exist_ok=True)
+            shutil.copy(self.plan(client_id=client), os.path.join(repo, ".devops", "deployment-plan.yaml"))
+        return repo
+
+    def gate(self, repo, *extra):
+        rep = os.path.join(self.tmp, "gate.json")
+        code, _, _ = run("scripts/validate_artifacts.py", repo, "--json", rep, *extra)
+        rows = [x for x in load_json(rep)["results"] if x["check"] == "pipeline gate rules (built-in)"]
+        return code, rows, load_json(rep)
+
+    def test_sha_pinning_enforced_only_when_client_requires_it(self):
+        repo = self.repo_with({".github/workflows/ci.yml": WF_TAGGED}, client="example-client-a")
+        _, rows, _ = self.gate(repo)
+        self.assertEqual(rows[0]["status"], "failed")
+        self.assertIn("commit SHA", rows[0]["detail"])
+        repo2 = os.path.join(self.tmp, "repo2")
+        shutil.copytree(repo, repo2)
+        os.remove(os.path.join(repo2, ".devops", "deployment-plan.yaml"))
+        _, rows, _ = self.gate(repo2)
+        self.assertEqual(rows[0]["status"], "passed")
+
+    def test_reusable_deploy_workflow_is_gated_by_its_caller(self):
+        repo = self.repo_with({".github/workflows/deploy-env.yml": WF_REUSABLE,
+                               ".github/workflows/ci.yml": WF_CALLER_NO_TEST_DEP})
+        _, rows, _ = self.gate(repo)
+        by = {r["target"]: r for r in rows}
+        self.assertEqual(by[".github/workflows/deploy-env.yml"]["status"], "passed")
+        self.assertEqual(by[".github/workflows/ci.yml"]["status"], "failed")
+
+    def test_only_scopes_every_check_including_secrets(self):
+        repo = self.repo_with({"infra/main.tf": 'terraform {\n  required_providers {}\n}\n',
+                               "app/settings.py": 'API_TOKEN = "sk_live_abcdefghijklmnop1234"\n'})
+        _, _, full = self.gate(repo)
+        _, _, scoped = self.gate(repo, "--only", "infra")
+        sec = lambda r: next(x for x in r["results"] if x["check"].startswith("secret"))  # noqa: E731
+        self.assertEqual(sec(full)["status"], "failed")
+        self.assertEqual(sec(scoped)["status"], "passed")
+        self.assertEqual(scoped["scope"], ["infra"])
+
+    def test_open_cidr_is_classified(self):
+        import importlib.util
+        spec = importlib.util.spec_from_file_location("va", os.path.join(ROOT, "scripts", "validate_artifacts.py"))
+        va = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(va)
+        route = 'resource "azurerm_route" "r" {\n  address_prefix = "0.0.0.0/0"\n  next_hop_type = "VirtualAppliance"\n}'
+        nsg = 'resource "azurerm_network_security_rule" "r" {\n  direction = "Inbound"\n  source_address_prefix = "0.0.0.0/0"\n}'
+        self.assertEqual(va.open_cidr_kinds(route), [va.OUTBOUND])
+        self.assertEqual(va.open_cidr_kinds(nsg), [va.INBOUND])
+
+    def test_plan_checks_secret_names_name_lengths_and_registry(self):
+        p = self.plan(client_id="example-client-a", cloud__region="westeurope",
+                      application__name="orders", infrastructure__iac="terraform",
+                      security__secret_names=["DATABASE_URL", "BAD NAME"],
+                      deployment__environments=[{"name": "dev", "production": False, "approval_required": False},
+                                                {"name": "staging", "production": False, "approval_required": True},
+                                                {"name": "prod", "production": True, "approval_required": True}],
+                      containerization__registry={"type": "acr", "name": "acrcla"})
+        code, out = jrun("scripts/validate_plan.py", p)
+        self.assertTrue(any("BAD NAME" in e for e in out["errors"]))
+        self.assertEqual(out["derived"]["secret_store_names"], {"DATABASE_URL": "DATABASE-URL"})
+        self.assertTrue(any("one registry per environment" in w for w in out["warnings"]))
+        self.assertFalse(any("kv name" in e for e in out["errors"]))  # env_codes keep staging short
+        long = self.plan(client_id="example-client-a", cloud__region="westeurope", application__name="ordersplatform",
+                         deployment__environments=[{"name": "staging", "production": False, "approval_required": True}])
+        code, out = jrun("scripts/validate_plan.py", long)
+        self.assertTrue(any(e.startswith("kv name") for e in out["errors"]), out["errors"])
+
+    def test_client_files_cannot_reference_another_client(self):
+        d = os.path.join(self.tmp, "clients")
+        shutil.copytree(os.path.join(ROOT, "clients", "example-client-a"), os.path.join(d, "acme"))
+        cfg = os.path.join(d, "acme", "client-config.yaml")
+        text = read(cfg).replace("client_id: example-client-a", "client_id: acme") \
+            .replace("display_name: Example Client A (Azure, private networking)", "display_name: Acme") \
+            .replace("aliases: [Client A]", "aliases: []")
+        with open(cfg, "w") as fh:
+            fh.write(text)
+        env = dict(os.environ, DEVOPS_CLIENTS_DIR=d)
+        p = subprocess.run([PY, os.path.join(ROOT, "scripts", "load_client.py"), "acme"], capture_output=True, text=True, env=env)
+        out = json.loads(p.stdout)
+        self.assertEqual(p.returncode, 1)
+        self.assertTrue(any("Client A" in e for e in out["errors"]))
+
+    def test_record_validation_merges_area_reports(self):
+        a = self.write_json("a.json", {"results": [{"check": "tflint", "target": "infra", "status": "blocked"}]})
+        b = self.write_json("b.json", {"results": [{"check": "tflint", "target": "infra", "status": "passed"},
+                                                   {"check": "actionlint", "target": ".github/workflows/ci.yml", "status": "passed"}]})
+        p = self.plan()
+        code, out = jrun("scripts/record_validation.py", p, a, b)
+        self.assertEqual(code, 0)
+        self.assertEqual(out["counts"], {"passed": 2})
+        self.assertEqual(len(load_yaml(p)["validation"]["results"]), 2)
 
 
 class Docs(unittest.TestCase):

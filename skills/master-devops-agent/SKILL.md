@@ -78,7 +78,7 @@ Before invoking any external skill run `consent.py check <plan> skill <id>`; onl
 
 ### 9. Validate
 
-Invoke `validation-specialist`. Fix failures and re-run. Record results with `record_validation.py`. Never call something validated that did not run.
+Invoke `validation-specialist`. Area reports from parallel subagents are scoped with `--only`; always finish with one full-repo `validate_artifacts.py` run. Fix failures and re-run. Record results with `record_validation.py`. Never call something validated that did not run.
 
 ### 10. Deliver
 

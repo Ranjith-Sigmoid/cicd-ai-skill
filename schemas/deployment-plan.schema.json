@@ -394,6 +394,10 @@
             },
             "name": {
               "type": "string"
+            },
+            "per_environment": {
+              "type": "boolean",
+              "description": "one registry per environment; name may contain {env}; CI then promotes images between registries"
             }
           }
         }

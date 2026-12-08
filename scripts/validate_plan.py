@@ -12,6 +12,7 @@ Exit 0 passed, 1 failed. Prints JSON.
 """
 import json
 import os
+import re
 import sys
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "lib"))
@@ -20,6 +21,64 @@ import common  # noqa: E402
 
 def allowed(value, allowed_list):
     return "*" in (allowed_list or []) or value in (allowed_list or [])
+
+
+# secret-store naming rules: (transform from env-var style, allowed pattern, description)
+SECRET_STORES = {
+    "azure": (lambda n: n.replace("_", "-"), re.compile(r"^[0-9A-Za-z-]{1,127}$"), "Key Vault: letters, digits and dashes, max 127"),
+    "aws": (lambda n: n, re.compile(r"^[A-Za-z0-9/_+=.@-]{1,512}$"), "Secrets Manager: letters, digits and /_+=.@-"),
+    "gcp": (lambda n: n, re.compile(r"^[A-Za-z0-9_-]{1,255}$"), "Secret Manager: letters, digits, _ and -, max 255"),
+}
+# Azure resource name limits checked against the client's naming pattern
+AZURE_LIMITS = {"kv": (3, 24, r"^[A-Za-z][A-Za-z0-9-]*[A-Za-z0-9]$"), "st": (3, 24, r"^[a-z0-9]+$")}
+
+
+def render(pattern, **kw):
+    out = pattern
+    for k, v in kw.items():
+        out = out.replace("{" + k + "}", str(v))
+    return out
+
+
+def naming_checks(plan, cfg, cloud, env_names, errors, warnings):
+    """Secret names valid for the cloud's secret store, resource names within
+    limits under the client's naming pattern, registry layout as the client wants."""
+    sec = plan.get("security") or {}
+    if cloud in SECRET_STORES:
+        tr, rx, desc = SECRET_STORES[cloud]
+        derived = {}
+        for n in sec.get("secret_names") or []:
+            d = tr(n)
+            if not rx.match(d):
+                errors.append(f"secret name '{n}' cannot be stored as '{d}' ({desc})")
+            elif d != n:
+                derived[n] = d
+        if derived:
+            plan.setdefault("_derived", {})["secret_store_names"] = derived  # informational: map them in IaC
+    naming = cfg.get("naming") or {}
+    pattern = naming.get("pattern")
+    app = (plan.get("application") or {}).get("name")
+    region = (plan.get("cloud") or {}).get("region")
+    if cloud == "azure" and pattern and app and "{type}" in pattern:
+        env_codes = naming.get("env_codes") or {}
+        reg = (naming.get("region_codes") or {}).get(region, region)
+        for typ, (lo, hi, rx) in AZURE_LIMITS.items():
+            if typ == "st" and not (plan.get("infrastructure") or {}).get("storage"):
+                continue
+            for env in env_names:
+                name = render(pattern, type=typ, app=app, env=env_codes.get(env, env), region=reg)
+                if typ == "st":
+                    name = name.replace("-", "").lower()
+                if not (lo <= len(name) <= hi) or not re.match(rx, name):
+                    errors.append(f"{typ} name '{name}' for {env} breaks the Azure limit ({lo}-{hi} chars); "
+                                  f"add naming.env_codes / naming.region_codes to client {cfg.get('client_id')} or shorten the app name")
+    reg_cfg = (cfg.get("registry") or {}).get("naming")
+    reg_plan = ((plan.get("containerization") or {}).get("registry") or {}).get("name")
+    if reg_cfg and reg_plan and "{env}" in reg_cfg and "{env}" not in reg_plan \
+            and not ((plan.get("containerization") or {}).get("registry") or {}).get("per_environment"):
+        warnings.append(f"client {cfg.get('client_id')} names one registry per environment ({reg_cfg}); "
+                        f"plan uses a single '{reg_plan}'. Confirm with the user, or set registry.name to a "
+                        "{env} pattern and add an image promotion step (e.g. az acr import)")
 
 
 def validate(path):
@@ -78,6 +137,7 @@ def validate(path):
         if ci and ci != "none" and not allowed(ci, (cfg.get("cicd") or {}).get("allowed")):
             errors.append(f"client {client_id} does not allow CI/CD platform '{ci}'")
         env_names = [e.get("name") for e in dep.get("environments", [])]
+        naming_checks(plan, cfg, cloud, env_names, errors, warnings)
         for need in (cfg.get("cicd") or {}).get("require_approval_for", []):
             for e in dep.get("environments", []):
                 if e.get("name") == need and not e.get("approval_required"):
@@ -110,7 +170,8 @@ def validate(path):
         warnings.append("install_dependencies granted without a scope; record exactly what may be installed")
 
     return {"status": "failed" if errors else "passed", "plan": path, "client_id": client_id,
-            "service": sid, "errors": errors, "warnings": warnings}
+            "service": sid, "errors": errors, "warnings": warnings,
+            "derived": plan.get("_derived", {})}
 
 
 if __name__ == "__main__":

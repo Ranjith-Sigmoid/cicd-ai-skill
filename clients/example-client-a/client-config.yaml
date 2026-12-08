@@ -1,14 +1,15 @@
 # EXAMPLE profile (fictional client) — copy this folder to start a real one.
 client_id: example-client-a
 display_name: Example Client A (Azure, private networking)
+aliases: [Client A]
 clouds_allowed: [azure]
 default_cloud: azure
 approved_services: [azure-container-apps, azure-app-service, azure-aks, azure-functions]
 approved_regions: {azure: [westeurope, northeurope]}
 iac: {allowed: [terraform], default: terraform, terraform_version: ">= 1.5", state_backend: azurerm backend in the platform subscription}
-cicd: {allowed: [github-actions], default: github-actions, require_approval_for: [staging, prod], auth: OIDC federated credential per environment}
+cicd: {allowed: [github-actions], default: github-actions, require_approval_for: [staging, prod], auth: OIDC federated credential per environment, action_pinning: sha}
 registry: {type: acr, naming: "acrcla{env}"}
-naming: {pattern: "{type}-cla-{app}-{env}-{region}", examples: [rg-cla-orders-dev-weu, ca-cla-orders-prod-weu, kv-cla-orders-prod-weu]}
+naming: {pattern: "{type}-cla-{app}-{env}-{region}", examples: [rg-cla-orders-dev-weu, ca-cla-orders-prod-weu, kv-cla-orders-prod-weu], env_codes: {staging: stg}, region_codes: {westeurope: weu, northeurope: neu}}
 tags: {required: {owner: "<team alias>", cost-center: "<code>", environment: "{env}", app: "{app}", data-classification: "<public|internal|confidential>"}}
 environments: [dev, qa, staging, prod]
 security: {secrets_manager: Azure Key Vault, identity: user-assigned managed identity, default_exposure: private, require_private_endpoints: true, image_scanning: required (Defender for Containers)}

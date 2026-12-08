@@ -14,4 +14,4 @@ You implement the CI/CD and container areas of an approved plan. The caller give
 - Use only external skills where `consent.py check <plan> skill <id>` exits 0.
 - Docker only when `containerization.required` is true. No Kubernetes deploy steps unless the service is AKS/EKS/GKE.
 - Never push, trigger pipelines or call cloud APIs.
-- Finish with `validate_artifacts.py` and return: files created/changed, validation table, what must be configured before the first run (names only, no values).
+- Finish with `validate_artifacts.py <repo> --only Dockerfile,.dockerignore,.github --json <repo>/.devops/validation-report-cicd.json` (your area only; the orchestrator runs the full-repo report) and return: files created/changed, validation table, what must be configured before the first run (names only, no values).

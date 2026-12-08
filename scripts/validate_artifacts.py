@@ -13,9 +13,15 @@ missing. Every check reports exactly one status:
 
 A check is never reported as passed unless it actually ran.
 
-Usage: run.sh validate_artifacts.py <dir> [--allow-network] [--json report.json]
+Usage: run.sh validate_artifacts.py <dir> [--allow-network] [--only PATHS] [--plan FILE] [--json report.json]
   --allow-network  permit checks that download providers/plugins (permission C)
                    (terraform init -backend=false). Only after the user grants it.
+  --only PATHS     comma list of repo-relative paths; check only files under them
+                   (e.g. --only infra or --only Dockerfile,.github). Use it for
+                   per-area reports; the secret scan is limited the same way.
+  --plan FILE      deployment plan used to load the client's CI rules
+                   (default <dir>/.devops/deployment-plan.yaml when present).
+                   Client cicd.action_pinning: sha makes tag-pinned actions fail.
 Exit: 0 when nothing failed, 1 when any check failed.
 """
 import argparse
@@ -33,6 +39,9 @@ import common  # noqa: E402
 
 SKIP = {".git", "node_modules", ".terraform", ".venv", "venv", "__pycache__", ".devops"}
 RESULTS = []
+ONLY = []          # repo-relative path prefixes from --only
+ROOT = None
+CLIENT_RULES = {"action_pinning": "tag"}
 
 
 def record(check, target, status, detail="", tool=None, findings=None):
@@ -54,11 +63,20 @@ def have(tool):
     return shutil.which(tool) is not None
 
 
+def in_scope(path):
+    if not ONLY:
+        return True
+    r = os.path.relpath(path, ROOT)
+    return any(r == o or r.startswith(o.rstrip("/") + "/") for o in ONLY)
+
+
 def walk(root):
     for dp, dns, fns in os.walk(root):
         dns[:] = [d for d in dns if d not in SKIP]
         for fn in fns:
-            yield os.path.join(dp, fn)
+            p = os.path.join(dp, fn)
+            if in_scope(p):
+                yield p
 
 
 def rel(p, root):
@@ -125,11 +143,42 @@ def check_terraform(root, allow_network):
             findings.append("local backend: use remote state for shared environments")
         if re.search(r'(?i)(password|secret|access_key|client_secret)\s*=\s*"[^"$]{6,}"', text):
             findings.append("literal secret value in Terraform; use a variable marked sensitive or a secret store reference")
-        if re.search(r'"0\.0\.0\.0/0"', text):
-            findings.append("0.0.0.0/0 allowed somewhere: confirm public exposure is intended")
+        for kind in open_cidr_kinds(text):
+            findings.append(kind)
         hard = [f for f in findings if "literal secret" in f]
         record("terraform rules (built-in)", t, "failed" if hard else "passed",
                "; ".join(findings) or "no findings", "built-in", findings)
+
+
+OPENERS = re.compile(r'resource\s+"(\w+)"\s+"[\w-]+"\s*\{|\b(ingress|egress|route|security_rule)\s*\{')
+INBOUND = "inbound from the internet (0.0.0.0/0): confirm public exposure is intended"
+OUTBOUND = "outbound default route/egress to 0.0.0.0/0 (not public exposure)"
+UNKNOWN = "0.0.0.0/0 used: check whether it is inbound exposure or outbound routing"
+
+
+def open_cidr_kinds(text):
+    """Classify each "0.0.0.0/0" by its enclosing resource/block and attribute."""
+    out = set()
+    for m in re.finditer(r'"0\.0\.0\.0/0"', text):
+        before = text[:m.start()]
+        line = before.rsplit("\n", 1)[-1]
+        resource, block = None, None
+        for o in OPENERS.finditer(before):
+            if o.group(1):
+                resource, block = o.group(1), None
+            else:
+                block = o.group(2)
+        after = text[m.end():m.end() + 600]
+        ctx = before[-600:] + after
+        if block == "egress" or "destination" in line or (resource or "").endswith("_route") or block == "route" \
+                or re.search(r'direction\s*=\s*"(Outbound|EGRESS)"', ctx):
+            out.add(OUTBOUND)
+        elif block == "ingress" or "source" in line or re.search(r'direction\s*=\s*"(Inbound|INGRESS)"', ctx) \
+                or resource == "google_compute_firewall":
+            out.add(INBOUND)
+        else:
+            out.add(UNKNOWN)
+    return sorted(out)
 
 
 # ---------- Dockerfile ----------
@@ -319,15 +368,19 @@ def gha_gate(path):
     except Exception as e:  # noqa: BLE001
         return [f"YAML parse error: {e}"], []
     jobs = wf.get("jobs") or {}
+    triggers = wf.get("on", wf.get(True))  # YAML 1.1 reads `on` as True
+    trig_names = set(triggers) if isinstance(triggers, (dict, list)) else {triggers}
+    reusable = trig_names == {"workflow_call"}
     if "permissions" not in wf and not all("permissions" in (j or {}) for j in jobs.values()):
         warns.append("no top-level permissions block (defaults may be broad)")
     test_jobs = {n for n, j in jobs.items() if re.search(r"test|lint|check|verify|scan", n, re.I)
                  or any(re.search(r"\b(npm (run )?test|pytest|go test|mvn .*test|gradle.*test|dotnet test|vitest|jest|tox)\b", str(s.get("run", ""))) for s in (j or {}).get("steps") or [] if isinstance(s, dict))}
     for n, j in jobs.items():
         j = j or {}
-        is_deploy = bool(re.search(r"deploy|release|publish|apply|rollout", n, re.I)) or "environment" in j
-        if not is_deploy or n in test_jobs:
-            continue
+        is_deploy = bool(re.search(r"deploy|release|publish|apply|rollout", n, re.I)) or "environment" in j \
+            or "environment" in (j.get("with") or {})
+        if not is_deploy or n in test_jobs or reusable:
+            continue  # a reusable workflow is gated by its caller
         needs = j.get("needs") or []
         needs = [needs] if isinstance(needs, str) else needs
         seen, stack = set(), list(needs)
@@ -346,6 +399,10 @@ def gha_gate(path):
         errors.append("a step prints a secret to the log")
     if re.search(r"uses:\s*[^@\s]+@(main|master)\b", text):
         warns.append("an action is pinned to a branch; pin to a tag or commit SHA")
+    unpinned = sorted({u for u in re.findall(r"uses:\s*([^\s#]+)", text)
+                       if not u.startswith(("./", "docker://")) and not re.search(r"@[0-9a-f]{40}$", u)})
+    if unpinned and CLIENT_RULES.get("action_pinning") == "sha":
+        errors.append("client requires actions pinned to a full commit SHA: " + ", ".join(unpinned))
     if re.search(r"azure/login|aws-actions/configure-aws-credentials|google-github-actions/auth", text) and "id-token: write" not in text:
         warns.append("cloud login without id-token: write (OIDC); check for stored keys")
     return errors, warns
@@ -356,7 +413,11 @@ def check_cicd(root):
     for f in gha:
         t = rel(f, root)
         if have("actionlint"):
-            code, out = run(["actionlint", "-no-color", f])
+            code, out = run(["actionlint", "-no-color", f], cwd=ROOT)
+            if code != 0 and re.search(r'label "[^"]+" is unknown', out):
+                out += ("\nhint: custom self-hosted runner labels need .github/actionlint.yaml "
+                        "(self-hosted-runner: labels: [...]) — include that file in the write scope — "
+                        "or pick the runner through a variable: runs-on: ${{ vars.DEPLOY_RUNNER || 'ubuntu-latest' }}")
             record("actionlint", t, "passed" if code == 0 else "failed", out, "actionlint")
         else:
             record("actionlint", t, "blocked", "actionlint not installed (brew install actionlint)", "actionlint")
@@ -440,8 +501,22 @@ def check_secrets(root):
             continue
         for h in common.find_secrets(text):
             hits.append(f"{rel(p, root)}:{h['line']} {h['rule']}")
-    record("secret exposure scan (built-in)", ".", "failed" if hits else "passed",
+    record("secret exposure scan (built-in)", ",".join(ONLY) or ".", "failed" if hits else "passed",
            "; ".join(hits) or "no secret-like values found", "built-in", hits)
+
+
+def load_client_rules(root, plan_path):
+    plan_path = plan_path or os.path.join(root, ".devops", "deployment-plan.yaml")
+    if not os.path.exists(plan_path):
+        return
+    try:
+        plan = common.load_yaml(plan_path) or {}
+        cfg = common.load_yaml(os.path.join(common.clients_dir(), plan.get("client_id") or "_default", "client-config.yaml")) or {}
+    except Exception:  # noqa: BLE001  (missing PyYAML or client: keep defaults)
+        return
+    pin = ((cfg.get("cicd") or {}).get("action_pinning") or "tag").lower()
+    CLIENT_RULES["action_pinning"] = pin
+    CLIENT_RULES["client_id"] = plan.get("client_id")
 
 
 def main(argv=None):
@@ -449,8 +524,14 @@ def main(argv=None):
     ap.add_argument("dir")
     ap.add_argument("--allow-network", action="store_true")
     ap.add_argument("--json", help="also write the report to this file")
+    ap.add_argument("--only", help="comma list of repo-relative paths to check")
+    ap.add_argument("--plan", help="deployment plan (for client CI rules)")
     args = ap.parse_args(argv)
+    global ROOT, ONLY
     root = os.path.abspath(args.dir)
+    ROOT = root
+    ONLY = [o.strip().strip("/") for o in (args.only or "").split(",") if o.strip()]
+    load_client_rules(root, args.plan)
     check_terraform(root, args.allow_network)
     check_docker(root)
     check_kubernetes(root)
@@ -458,7 +539,7 @@ def main(argv=None):
     check_cfn_bicep(root)
     check_secrets(root)
     summary = {s: sum(1 for r in RESULTS if r["status"] == s) for s in ("passed", "failed", "not_executed", "blocked")}
-    report = {"schema": "validation-report/v1", "root": root, "summary": summary,
+    report = {"schema": "validation-report/v1", "root": root, "scope": ONLY or ["."], "client_rules": CLIENT_RULES, "summary": summary,
               "overall": "failed" if summary["failed"] else ("incomplete" if summary["blocked"] or summary["not_executed"] else "passed"),
               "results": RESULTS,
               "note": "passed only means the listed check ran clean; blocked/not_executed checks did not run"}

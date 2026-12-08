@@ -17,12 +17,15 @@ cicd:
   default: github-actions
   require_approval_for: [prod]
   auth: OIDC workload identity federation
+  action_pinning: sha          # sha = GitHub actions must use full commit SHAs (validator fails tags); tag = version tags allowed
 registry:
   type: acr
   naming: "acr{client}{env}"
 naming:
   pattern: "{type}-{client}-{app}-{env}-{region}"
   examples: [rg-exa-orders-dev-eus, ca-exa-orders-prod-weu]
+  env_codes: {staging: stg}    # short codes used in names (keeps Key Vault names <= 24 chars)
+  region_codes: {eastus: eus, westeurope: weu, northeurope: neu}
 tags:
   required: {owner: "<team email alias>", cost-center: "<code>", environment: "{env}", app: "{app}"}
 environments: [dev, qa, staging, prod]
