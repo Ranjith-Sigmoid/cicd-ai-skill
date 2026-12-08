@@ -1,0 +1,9 @@
+$ kubectl logs orders-api-7d9c6b5f4-x2k8q -n prod --previous
+Traceback (most recent call last):
+  File "/usr/local/bin/uvicorn", line 8, in <module>
+  ...
+  File "/app/app/main.py", line 9, in <module>
+    DATABASE_URL = os.environ["DATABASE_URL"]
+                   ~~~~~~~~~~^^^^^^^^^^^^^^^^
+  File "<frozen os>", line 714, in __getitem__
+KeyError: 'DATABASE_URL'

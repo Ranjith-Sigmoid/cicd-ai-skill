@@ -1,0 +1,34 @@
+$ kubectl describe pod orders-api-7d9c6b5f4-x2k8q -n prod
+Name:             orders-api-7d9c6b5f4-x2k8q
+Namespace:        prod
+Status:           Running
+Containers:
+  orders-api:
+    Image:          acrclaprod.azurecr.io/orders-api:3f2a91c
+    Port:           8000/TCP
+    State:          Waiting
+      Reason:       CrashLoopBackOff
+    Last State:     Terminated
+      Reason:       Error
+      Exit Code:    1
+      Started:      Tue, 08 Dec 2026 09:12:03 +0000
+      Finished:     Tue, 08 Dec 2026 09:12:05 +0000
+    Ready:          False
+    Restart Count:  14
+    Limits:
+      cpu:     500m
+      memory:  256Mi
+    Requests:
+      cpu:      100m
+      memory:   128Mi
+    Liveness:   http-get http://:8000/healthz delay=15s timeout=1s period=10s
+    Readiness:  http-get http://:8000/healthz delay=0s timeout=1s period=10s
+    Environment From:
+      orders-api-config  ConfigMap  Optional: false
+    Environment:
+      DATABASE_URL:  <set to the key 'DATABASE_URL' in secret 'orders-api-secrets'>  Optional: true
+Events:
+  Type     Reason   Age                  From     Message
+  ----     ------   ----                 ----     -------
+  Normal   Pulled   12m (x15 over 48m)   kubelet  Container image "acrclaprod.azurecr.io/orders-api:3f2a91c" already present on machine
+  Warning  BackOff  2m (x210 over 48m)   kubelet  Back-off restarting failed container orders-api in pod orders-api-7d9c6b5f4-x2k8q
