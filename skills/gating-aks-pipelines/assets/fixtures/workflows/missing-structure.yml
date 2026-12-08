@@ -1,5 +1,0 @@
-name: ci
-jobs:
-  build:
-    steps:
-      - name: nothing to do

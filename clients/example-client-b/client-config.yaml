@@ -1,0 +1,16 @@
+# EXAMPLE profile (fictional client) — copy this folder to start a real one.
+client_id: example-client-b
+display_name: Example Client B (AWS, CloudFormation, Azure DevOps)
+clouds_allowed: [aws]
+default_cloud: aws
+approved_services: [aws-ecs, aws-lambda, aws-eks]
+approved_regions: {aws: [us-east-1, us-west-2]}
+iac: {allowed: [cloudformation], default: cloudformation}
+cicd: {allowed: [azure-pipelines], default: azure-pipelines, require_approval_for: [prod], auth: AWS service connection using OIDC role assumption}
+registry: {type: ecr, naming: "clb/{app}"}
+naming: {pattern: "clb-{app}-{env}-{type}", examples: [clb-orders-dev-svc, clb-orders-prod-alb]}
+tags: {required: {Owner: "<team>", CostCenter: "<code>", Environment: "{env}", Application: "{app}"}}
+environments: [dev, prod]
+security: {secrets_manager: AWS Secrets Manager, identity: ECS task roles / Lambda execution roles, default_exposure: public, require_private_endpoints: false, image_scanning: ECR enhanced scanning}
+monitoring: {logging: CloudWatch Logs, metrics: CloudWatch, tracing: AWS X-Ray}
+standards_files: [cloud-standards.md, security-policies.md, networking-standards.md, naming-conventions.md, terraform-standards.md, cicd-standards.md]

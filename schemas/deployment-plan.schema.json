@@ -1,0 +1,1005 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://sigmoid.local/schemas/deployment-plan.schema.json",
+  "title": "deployment-plan.yaml",
+  "description": "Common contract between master-devops-agent and its specialists. Kubernetes and Helm are optional blocks; cloud-native services validate without them.",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "client_id",
+    "application",
+    "cloud",
+    "deployment",
+    "infrastructure",
+    "containerization",
+    "cicd",
+    "security",
+    "external_skills",
+    "permissions",
+    "validation",
+    "authorization"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {
+      "const": "1.0"
+    },
+    "client_id": {
+      "type": "string",
+      "pattern": "^(_default|[a-z0-9][a-z0-9-]{1,62})$"
+    },
+    "application": {
+      "type": "object",
+      "required": [
+        "name",
+        "architecture",
+        "services"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9-]{1,40}$"
+        },
+        "type": {
+          "type": "string"
+        },
+        "language": {
+          "type": "string"
+        },
+        "framework": {
+          "type": "string"
+        },
+        "architecture": {
+          "enum": [
+            "monolith",
+            "microservices",
+            "event-driven",
+            "serverless",
+            "batch",
+            "legacy",
+            "other"
+          ]
+        },
+        "traits": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "services": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "required": [
+              "name",
+              "path"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "name": {
+                "type": "string"
+              },
+              "path": {
+                "type": "string"
+              },
+              "port": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "minimum": 1,
+                "maximum": 65535
+              },
+              "build_command": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "run_command": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "test_command": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "health_path": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            }
+          }
+        },
+        "dependencies": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "facts_source": {
+          "type": "string",
+          "description": "path to the codebase-analysis JSON this plan was built from"
+        }
+      }
+    },
+    "cloud": {
+      "type": "object",
+      "required": [
+        "provider",
+        "region"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "provider": {
+          "$ref": "#/$defs/provider"
+        },
+        "region": {
+          "type": "string",
+          "minLength": 2
+        },
+        "environment_type": {
+          "enum": [
+            "new",
+            "existing"
+          ]
+        },
+        "existing_resources": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "deployment": {
+      "type": "object",
+      "required": [
+        "service",
+        "kind",
+        "environments"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "service": {
+          "type": "string",
+          "pattern": "^(azure|aws|gcp|[a-z]+)-[a-z0-9-]+$",
+          "description": "id from knowledge/services.json"
+        },
+        "kind": {
+          "enum": [
+            "kubernetes",
+            "container-orchestrator",
+            "serverless-containers",
+            "paas",
+            "faas",
+            "vm"
+          ]
+        },
+        "compute_option": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "selected_by": {
+          "enum": [
+            "user",
+            "recommendation"
+          ]
+        },
+        "recommendation": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "recommended": {
+              "type": "string"
+            },
+            "alternative": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "advanced": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          }
+        },
+        "environments": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "required": [
+              "name"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "name": {
+                "type": "string",
+                "pattern": "^[a-z0-9-]+$"
+              },
+              "production": {
+                "type": "boolean",
+                "default": false
+              },
+              "approval_required": {
+                "type": "boolean"
+              }
+            }
+          }
+        },
+        "strategy": {
+          "enum": [
+            "rolling",
+            "blue-green",
+            "canary",
+            "recreate",
+            "slots",
+            "revisions",
+            "in-place"
+          ]
+        },
+        "rollback": {
+          "type": "string"
+        }
+      }
+    },
+    "infrastructure": {
+      "type": "object",
+      "required": [
+        "iac"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "iac": {
+          "enum": [
+            "terraform",
+            "bicep",
+            "arm",
+            "cloudformation",
+            "cdk",
+            "pulumi",
+            "none"
+          ]
+        },
+        "existing_iac": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "networking": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "exposure": {
+              "enum": [
+                "public",
+                "private",
+                "internal"
+              ]
+            },
+            "network": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "dns": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "tls": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          }
+        },
+        "database": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "cache": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "message_broker": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "storage": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "scaling": {
+          "type": "object"
+        },
+        "availability": {
+          "enum": [
+            "standard",
+            "high",
+            "multi-region"
+          ]
+        }
+      }
+    },
+    "containerization": {
+      "type": "object",
+      "required": [
+        "required"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "required": {
+          "type": "boolean"
+        },
+        "dockerfile": {
+          "enum": [
+            "existing",
+            "update-existing",
+            "generate",
+            "none"
+          ]
+        },
+        "compose": {
+          "type": "boolean"
+        },
+        "base_image": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "registry": {
+          "type": [
+            "object",
+            "null"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "type": {
+              "enum": [
+                "acr",
+                "ecr",
+                "artifact-registry",
+                "ghcr",
+                "dockerhub",
+                "other"
+              ]
+            },
+            "name": {
+              "type": "string"
+            }
+          }
+        }
+      }
+    },
+    "kubernetes": {
+      "type": "object",
+      "required": [
+        "enabled"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "enabled": {
+          "type": "boolean"
+        },
+        "user_requested": {
+          "type": "boolean",
+          "description": "true when the user asked for manifests outside a Kubernetes service"
+        },
+        "namespace": {
+          "type": "string"
+        },
+        "ingress": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "autoscaling": {
+          "type": "boolean"
+        },
+        "network_policies": {
+          "type": "boolean"
+        }
+      }
+    },
+    "helm": {
+      "type": "object",
+      "required": [
+        "enabled"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "enabled": {
+          "type": "boolean"
+        },
+        "user_requested": {
+          "type": "boolean"
+        },
+        "chart_name": {
+          "type": "string"
+        },
+        "values_files": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "cicd": {
+      "type": "object",
+      "required": [
+        "platform"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "platform": {
+          "enum": [
+            "github-actions",
+            "azure-pipelines",
+            "gitlab-ci",
+            "none"
+          ]
+        },
+        "repository": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "branching": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "stages": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "checkout",
+              "dependencies",
+              "build",
+              "unit-test",
+              "quality-security-scan",
+              "docker-build",
+              "image-publish",
+              "infra-validate",
+              "infra-plan",
+              "deploy",
+              "post-deploy-verify"
+            ]
+          }
+        },
+        "approval_gates": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "auth": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "e.g. OIDC workload identity federation; never a secret value"
+        }
+      }
+    },
+    "security": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "secrets_manager": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "identity": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "network_security": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "container_security": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "compliance": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "secret_names": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_.\\-/]+$"
+          },
+          "description": "names only, never values"
+        }
+      }
+    },
+    "monitoring": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "logging": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "metrics": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "tracing": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "alerting": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "backup": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "disaster_recovery": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      }
+    },
+    "external_skills": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "id",
+          "purpose",
+          "operations",
+          "status"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "registry id, e.g. devops-skills:github-actions-generator"
+          },
+          "purpose": {
+            "type": "string"
+          },
+          "operations": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "minItems": 1
+          },
+          "status": {
+            "enum": [
+              "pending",
+              "approved",
+              "declined",
+              "unavailable"
+            ]
+          },
+          "decided_at": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "note": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      }
+    },
+    "permissions": {
+      "type": "object",
+      "required": [
+        "inspect_codebase",
+        "use_external_skills",
+        "install_dependencies",
+        "write_local_files",
+        "access_cloud",
+        "provision_infrastructure"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "inspect_codebase": {
+          "$ref": "#/$defs/grant"
+        },
+        "use_external_skills": {
+          "$ref": "#/$defs/grant"
+        },
+        "install_dependencies": {
+          "$ref": "#/$defs/grant"
+        },
+        "write_local_files": {
+          "$ref": "#/$defs/grant"
+        },
+        "access_cloud": {
+          "$ref": "#/$defs/grant"
+        },
+        "provision_infrastructure": {
+          "$ref": "#/$defs/grant"
+        }
+      }
+    },
+    "validation": {
+      "type": "object",
+      "required": [
+        "required_checks"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "required_checks": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "report": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "path to the latest validation report JSON"
+        },
+        "results": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "check",
+              "status"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "check": {
+                "type": "string"
+              },
+              "status": {
+                "enum": [
+                  "passed",
+                  "failed",
+                  "not_executed",
+                  "blocked"
+                ]
+              },
+              "detail": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "target": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "tool": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "authorization": {
+      "type": "object",
+      "required": [
+        "deployment_authorized"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "deployment_authorized": {
+          "type": "boolean"
+        },
+        "environment": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "authorized_by": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "authorized_at": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "scope": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "exact commands or plan the user approved"
+        }
+      }
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "deployment": {
+            "properties": {
+              "kind": {
+                "const": "kubernetes"
+              }
+            }
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "kubernetes"
+        ],
+        "properties": {
+          "kubernetes": {
+            "properties": {
+              "enabled": {
+                "const": true
+              }
+            }
+          }
+        }
+      },
+      "else": {
+        "properties": {
+          "kubernetes": {
+            "anyOf": [
+              {
+                "properties": {
+                  "enabled": {
+                    "const": false
+                  }
+                }
+              },
+              {
+                "required": [
+                  "user_requested"
+                ],
+                "properties": {
+                  "user_requested": {
+                    "const": true
+                  }
+                }
+              }
+            ]
+          },
+          "helm": {
+            "anyOf": [
+              {
+                "properties": {
+                  "enabled": {
+                    "const": false
+                  }
+                }
+              },
+              {
+                "required": [
+                  "user_requested"
+                ],
+                "properties": {
+                  "user_requested": {
+                    "const": true
+                  }
+                }
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "authorization": {
+            "properties": {
+              "deployment_authorized": {
+                "const": true
+              }
+            }
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "permissions": {
+            "properties": {
+              "provision_infrastructure": {
+                "properties": {
+                  "granted": {
+                    "const": true
+                  }
+                }
+              },
+              "access_cloud": {
+                "properties": {
+                  "granted": {
+                    "const": true
+                  }
+                }
+              }
+            }
+          },
+          "authorization": {
+            "required": [
+              "environment",
+              "authorized_at",
+              "scope"
+            ],
+            "properties": {
+              "environment": {
+                "type": "string"
+              },
+              "authorized_at": {
+                "type": "string"
+              },
+              "scope": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "external_skills": {
+            "contains": {
+              "properties": {
+                "status": {
+                  "const": "approved"
+                }
+              }
+            }
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "permissions": {
+            "properties": {
+              "use_external_skills": {
+                "properties": {
+                  "granted": {
+                    "const": true
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "containerization": {
+            "properties": {
+              "required": {
+                "const": false
+              }
+            }
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "containerization": {
+            "properties": {
+              "dockerfile": {
+                "enum": [
+                  "none",
+                  "existing"
+                ]
+              }
+            }
+          }
+        }
+      }
+    }
+  ],
+  "$defs": {
+    "provider": {
+      "enum": [
+        "azure",
+        "aws",
+        "gcp"
+      ],
+      "description": "extend this enum and knowledge/services.json to add a provider"
+    },
+    "grant": {
+      "type": "object",
+      "required": [
+        "granted"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "granted": {
+          "type": "boolean"
+        },
+        "scope": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "granted_at": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      }
+    }
+  }
+}

@@ -1,1 +1,0 @@
-{ "name": "acme-e2e", "scripts": { "test": "playwright test" } }

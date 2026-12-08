@@ -1,0 +1,61 @@
+# Template: Azure DevOps, container service (AWS ECS on Fargate shown).
+# Service connection uses OIDC role assumption; names below are placeholders.
+trigger:
+  branches:
+    include: [main]
+
+pr:
+  branches:
+    include: [main]
+
+variables:
+  imageName: APP_NAME
+  awsRegion: us-east-1
+
+stages:
+  - stage: Test
+    jobs:
+      - job: unit
+        pool: {vmImage: ubuntu-latest}
+        steps:
+          - script: npm ci && npm test
+            displayName: Unit tests
+
+  - stage: Build
+    dependsOn: Test
+    condition: and(succeeded(), eq(variables['Build.SourceBranch'], 'refs/heads/main'))
+    jobs:
+      - job: image
+        pool: {vmImage: ubuntu-latest}
+        steps:
+          - task: AWSShellScript@1
+            displayName: Build and push image
+            inputs:
+              awsCredentials: AWS_SERVICE_CONNECTION
+              regionName: $(awsRegion)
+              scriptType: inline
+              inlineScript: |
+                REPO=$(aws ecr describe-repositories --repository-names $(imageName) --query 'repositories[0].repositoryUri' --output text)
+                aws ecr get-login-password | docker login --username AWS --password-stdin "${REPO%/*}"
+                docker build -t "$REPO:$(Build.SourceVersion)" .
+                docker push "$REPO:$(Build.SourceVersion)"
+
+  - stage: DeployProd
+    dependsOn: Build
+    jobs:
+      - deployment: ecs
+        environment: prod
+        pool: {vmImage: ubuntu-latest}
+        strategy:
+          runOnce:
+            deploy:
+              steps:
+                - task: AWSShellScript@1
+                  displayName: Roll out new task definition
+                  inputs:
+                    awsCredentials: AWS_SERVICE_CONNECTION
+                    regionName: $(awsRegion)
+                    scriptType: inline
+                    inlineScript: |
+                      aws ecs update-service --cluster CLUSTER --service SERVICE --force-new-deployment
+                      aws ecs wait services-stable --cluster CLUSTER --services SERVICE

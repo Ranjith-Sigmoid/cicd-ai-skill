@@ -1,14 +1,17 @@
 {
   "name": "cicd-ai-skill",
-  "description": "Sigmoid Data Ops CI/CD agent skills.",
+  "description": "Sigmoid Data Ops DevOps agent skills.",
   "owner": {
     "name": "Ranjith G"
   },
+  "metadata": {
+    "description": "Sigmoid Data Ops DevOps agent skills."
+  },
   "plugins": [
     {
-      "name": "cicd-skills",
+      "name": "master-devops-agent",
       "source": "./",
-      "description": "gating-aks-pipelines: create a gated AKS CI/CD pipeline from a repo, or audit existing pipelines for gating issues."
+      "description": "Multi-cloud DevOps agent with consent-gated external skills: analyse an app, pick an Azure/AWS/GCP service, generate and validate Docker, IaC, Kubernetes/Helm and CI/CD files, troubleshoot read-only."
     }
   ]
 }

@@ -1,0 +1,4 @@
+{ "name": "orders-api", "version": "1.0.0", "main": "server.js",
+  "engines": { "node": ">=20" },
+  "scripts": { "start": "node server.js", "test": "node --test" },
+  "dependencies": { "express": "^4.19.2", "pg": "^8.11.0", "pino": "^9.0.0" } }

@@ -1,0 +1,39 @@
+# clients/<client-id>/client-config.yaml — one folder per client, never shared.
+# No secrets, passwords, keys or connection strings here: names and rules only.
+client_id: example-client          # must equal the folder name
+display_name: Example Client
+clouds_allowed: [azure]            # azure | aws | gcp
+default_cloud: azure
+approved_services: [azure-container-apps, azure-app-service, azure-aks]   # ids from knowledge/services.json
+approved_regions:
+  azure: [eastus, westeurope]
+iac:
+  allowed: [terraform]
+  default: terraform
+  terraform_version: ">= 1.5"
+  state_backend: azurerm storage account (name in the client's own docs)
+cicd:
+  allowed: [github-actions]
+  default: github-actions
+  require_approval_for: [prod]
+  auth: OIDC workload identity federation
+registry:
+  type: acr
+  naming: "acr{client}{env}"
+naming:
+  pattern: "{type}-{client}-{app}-{env}-{region}"
+  examples: [rg-exa-orders-dev-eus, ca-exa-orders-prod-weu]
+tags:
+  required: {owner: "<team email alias>", cost-center: "<code>", environment: "{env}", app: "{app}"}
+environments: [dev, qa, staging, prod]
+security:
+  secrets_manager: Azure Key Vault
+  identity: managed identity
+  default_exposure: private
+  require_private_endpoints: true
+  image_scanning: required
+monitoring:
+  logging: Log Analytics
+  metrics: Azure Monitor
+  tracing: Application Insights
+standards_files: [cloud-standards.md, security-policies.md, networking-standards.md, naming-conventions.md, terraform-standards.md, cicd-standards.md]

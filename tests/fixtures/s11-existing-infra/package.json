@@ -1,0 +1,2 @@
+{ "name": "catalog", "scripts": { "start": "node index.js", "build": "tsc", "test": "vitest run" },
+  "dependencies": { "fastify": "^4.27.0", "ioredis": "^5.4.0" }, "devDependencies": { "typescript": "^5.4.0" } }

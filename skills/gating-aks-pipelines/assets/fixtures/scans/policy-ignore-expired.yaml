@@ -1,5 +1,0 @@
-thresholds: {critical: block, high: block}
-ignore:
-  - id: CVE-2024-0001
-    until: 2020-01-01
-    reason: "Expired exception"

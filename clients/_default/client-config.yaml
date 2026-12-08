@@ -1,0 +1,17 @@
+# Generic profile used when no client is selected. Permissive on purpose:
+# every catalog service and cloud is allowed; the advisor still decides by requirements.
+client_id: _default
+display_name: Generic (no client profile)
+clouds_allowed: [azure, aws, gcp]
+default_cloud: null
+approved_services: ["*"]
+approved_regions: {azure: ["*"], aws: ["*"], gcp: ["*"]}
+iac: {allowed: [terraform, bicep, arm, cloudformation, cdk], default: terraform}
+cicd: {allowed: [github-actions, azure-pipelines, gitlab-ci], default: null, require_approval_for: [prod], auth: OIDC where the platform supports it}
+registry: {type: null, naming: null}
+naming: {pattern: "{type}-{app}-{env}", examples: [rg-orders-dev]}
+tags: {required: {app: "{app}", environment: "{env}"}}
+environments: [dev, prod]
+security: {secrets_manager: cloud-native secret store, identity: workload/managed identity, default_exposure: public, require_private_endpoints: false, image_scanning: recommended}
+monitoring: {logging: cloud-native, metrics: cloud-native, tracing: null}
+standards_files: [cloud-standards.md, security-policies.md]

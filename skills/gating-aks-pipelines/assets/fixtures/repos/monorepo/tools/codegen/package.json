@@ -1,1 +1,0 @@
-{ "name": "acme-codegen", "bin": { "codegen": "cli.js" } }

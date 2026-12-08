@@ -1,0 +1,118 @@
+# deployment-plan.yaml — the contract between master-devops-agent and its specialists.
+# Written to <app-repo>/.devops/deployment-plan.yaml. Validate with:
+#   scripts/validate_plan.sh .devops/deployment-plan.yaml
+# Names only for secrets, never values. Kubernetes/Helm blocks stay disabled
+# unless the selected service is AKS/EKS/GKE or the user asks for them.
+schema_version: "1.0"
+client_id: _default                  # folder under clients/, or _default
+
+application:
+  name: orders-api
+  type: web-api
+  language: Python
+  framework: Flask
+  architecture: monolith             # monolith | microservices | event-driven | serverless | batch | legacy | other
+  traits: [api]
+  facts_source: .devops/codebase-analysis.json
+  services:
+    - name: web
+      path: .
+      port: 8000
+      build_command: null
+      run_command: gunicorn -b 0.0.0.0:8000 app:app
+      test_command: pytest
+      health_path: /healthz
+  dependencies: [Redis]
+
+cloud:
+  provider: azure                    # azure | aws | gcp
+  region: eastus
+  environment_type: new              # new | existing
+  existing_resources: []
+
+deployment:
+  service: azure-container-apps      # id from knowledge/services.json
+  kind: serverless-containers
+  compute_option: null
+  selected_by: user                  # user | recommendation
+  recommendation:
+    recommended: azure-container-apps
+    alternative: azure-app-service
+    advanced: azure-aks
+  environments:
+    - {name: dev, production: false, approval_required: false}
+    - {name: prod, production: true, approval_required: true}
+  strategy: revisions
+  rollback: shift traffic back to the previous revision
+
+infrastructure:
+  iac: terraform                     # terraform | bicep | arm | cloudformation | cdk | pulumi | none
+  existing_iac: []
+  networking: {exposure: public, network: null, dns: null, tls: managed certificate}
+  database: null
+  cache: Azure Cache for Redis
+  message_broker: null
+  storage: null
+  availability: standard
+
+containerization:
+  required: true
+  dockerfile: existing               # existing | update-existing | generate | none
+  compose: false
+  base_image: python:3.12-slim
+  registry: {type: acr, name: acrordersdev}
+
+kubernetes: {enabled: false}
+helm: {enabled: false}
+
+cicd:
+  platform: github-actions           # github-actions | azure-pipelines | gitlab-ci | none
+  repository: null
+  branching: trunk with PRs to main
+  stages: [checkout, dependencies, build, unit-test, quality-security-scan, docker-build, image-publish, infra-validate, deploy, post-deploy-verify]
+  approval_gates: [prod]
+  auth: OIDC workload identity federation (no stored cloud keys)
+
+security:
+  secrets_manager: Azure Key Vault
+  identity: user-assigned managed identity
+  network_security: ingress HTTPS only
+  container_security: non-root user, image scan in CI
+  compliance: []
+  secret_names: [REDIS_URL]
+
+monitoring:
+  logging: Log Analytics
+  metrics: Azure Monitor
+  tracing: null
+  alerting: null
+  backup: null
+  disaster_recovery: null
+
+external_skills:                     # one entry per skill; each needs its own approval
+  - id: devops-skills:github-actions-generator
+    purpose: write the GitHub Actions workflow
+    operations: [read repo files, write .github/workflows/deploy.yml]
+    status: pending                  # pending | approved | declined | unavailable
+    decided_at: null
+    note: null
+
+permissions:                         # A–F from instructions/user-consent-policy.md, each granted on its own
+  inspect_codebase:         {granted: true,  scope: read-only scan of this repo, granted_at: null}
+  use_external_skills:      {granted: false, scope: null, granted_at: null}
+  install_dependencies:     {granted: false, scope: null, granted_at: null}
+  write_local_files:        {granted: false, scope: null, granted_at: null}
+  access_cloud:             {granted: false, scope: null, granted_at: null}
+  provision_infrastructure: {granted: false, scope: null, granted_at: null}
+
+validation:
+  required_checks: [terraform, dockerfile, github-actions, secrets]
+  report: null
+  results: []
+
+authorization:
+  deployment_authorized: false       # true only after the user approves exact commands for one environment
+  environment: null
+  authorized_by: null
+  authorized_at: null
+  scope: null

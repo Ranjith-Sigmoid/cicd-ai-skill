@@ -1,8 +1,0 @@
-{{ include "ms.fullname" . }} deployed to namespace {{ .Release.Namespace }} with image {{ include "ms.image" . }}.
-
-Check it:
-  kubectl rollout status deployment/{{ include "ms.fullname" . }} -n {{ .Release.Namespace }}
-  kubectl get pods -n {{ .Release.Namespace }} -l app.kubernetes.io/instance={{ .Release.Name }}
-
-Roll back to the previous revision:
-  helm rollback {{ .Release.Name }} -n {{ .Release.Namespace }} --wait

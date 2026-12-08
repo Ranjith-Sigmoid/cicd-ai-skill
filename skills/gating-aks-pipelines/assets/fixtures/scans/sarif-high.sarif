@@ -1,3 +1,0 @@
-{"version": "2.1.0", "runs": [{"tool": {"driver": {"name": "Trivy", "rules": [
-  {"id": "CVE-2024-3333", "properties": {"security-severity": "7.5"}}]}},
-  "results": [{"ruleId": "CVE-2024-3333", "level": "error", "message": {"text": "libxml2 vulnerable"}}]}]}

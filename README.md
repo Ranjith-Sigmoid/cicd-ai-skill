@@ -1,102 +1,56 @@
-# cicd-ai-skill
+# master-devops-agent
 
-A Claude Code skill for CI/CD on Azure Kubernetes Service, from the Data Ops agent skills
-workshop (Station D: CI/CD setup, git in the cloud).
+A Claude Code plugin that takes an existing app and gets it ready to deploy on Azure, AWS or GCP.
 
-Agents generate, validators decide, humans approve.
+It reads the code, asks only what it can't work out, recommends a service (with an alternative and an advanced option), then writes the Dockerfile, IaC, pipeline and — only if you pick AKS/EKS/GKE — Kubernetes/Helm files. Everything is validated before it's handed over. It does not deploy anything unless you authorise that exact environment.
 
-## gating-aks-pipelines
-
-One skill, two modes:
-
-| Mode | Ask Claude | What happens |
-|---|---|---|
-| **Create** | "Set up CI/CD for this repo on our existing AKS cluster." | Scans the repo, then creates the pipeline (`.github/workflows/ci-cd.yml`, Dockerfiles, Helm chart). It runs the gate on what it created, flags every issue, repairs and re-checks, then validates and deploys only with your approval. |
-| **Audit** | "Scan this repo for gating issues." | Read-only. Checks every workflow in `.github/workflows/` and lists each gating issue with its fix. |
-
-**The gate** is actionlint plus 7 rules:
-- tests run on every push;
-- lint runs on every pull request;
-- every deploy job `needs:` the tests;
-- every deploy job waits for an environment approval;
-- no step reads a secret by name.
-
-It runs on the generated pipeline before any pull request opens, again before deploy, and
-inside the generated pipeline's own lint job on every push and pull request.
-
-The generated pipeline:
-
-```
-lint + gate ─┐
-plan ────────┴─> test (per service) ─> build · scan · push ─> deploy-dev   (push to main)
-                       └──────────────────────────────────────> promote      (manual: sit/uat/prod)
-```
-
-The skill never creates or changes clusters, never invents commands, never handles secrets,
-and never deploys without a READY report and your explicit approval. Every decision is a
-clickable question, with "Other" to type your own answer.
+It can also investigate failed pipelines and broken workloads, read-only.
 
 ## Install
 
-You need [Claude Code](https://code.claude.com), git, curl and Python 3.8+ on macOS or Linux.
-actionlint and PyYAML are set up automatically on first use (pinned, checksum-verified).
-`helm`, `kubectl`, `az` and `docker` are used when present.
-
-In Claude Code:
-
 ```
 /plugin marketplace add Ranjith-Sigmoid/cicd-ai-skill
-/plugin install cicd-skills@cicd-ai-skill
+/plugin install master-devops-agent@cicd-ai-skill
 ```
 
-Or from a terminal:
+Already had the old `cicd-skills` plugin from this repo? Run `/plugin marketplace update cicd-ai-skill`, then `/plugin uninstall cicd-skills@cicd-ai-skill` and install the new one. The old gating-aks-pipelines skill is in the git history (commit 7570d68).
 
-```bash
-claude plugin marketplace add Ranjith-Sigmoid/cicd-ai-skill
-claude plugin install cicd-skills@cicd-ai-skill
-```
+Needs Python 3 and either PyYAML + jsonschema or [uv](https://docs.astral.sh/uv/). Lint tools (terraform, helm, actionlint, hadolint, kubeconform, tflint...) are used when present and reported as `blocked` when not.
 
-Update later with `claude plugin marketplace update cicd-ai-skill`.
-
-**As a plain folder** (personal, or in a repo's `.claude/skills/` for the whole team):
-
-```bash
-git clone https://github.com/Ranjith-Sigmoid/cicd-ai-skill.git
-cp -R cicd-ai-skill/skills/gating-aks-pipelines ~/.claude/skills/
-```
+Optional external skills (azure, aws-core, devops-skills, google skills, OpenSRE) are listed in [docs/external-skill-registry.md](docs/external-skill-registry.md). The agent asks before using each one.
 
 ## Use
 
-Open Claude Code in the application repo and ask in your own words (see the table above),
-or call the skill directly: `/cicd-skills:gating-aks-pipelines` (plugin) or
-`/gating-aks-pipelines` (folder).
+In your app repo:
 
-## Run the gate without the agent
-
-From `skills/gating-aks-pipelines`:
-
-```bash
-bash scripts/audit-repo.sh <repo>                         # audit an existing repo
-bash scripts/validate-workflows.sh <workflow.yml>         # check one workflow
-bash scripts/run-validators.sh                            # the evaluation: 0 failed
+```
+/master-devops-agent:master-devops-agent . example-client-a
 ```
 
-Worked example: a deploy job lost its `needs:` line. actionlint passes it, the gate
-rejects it, and the one-line fix restores the gate.
+or just ask: "deploy this app to Azure", "why is my pod in CrashLoopBackOff?".
 
-```bash
-bash scripts/validate-workflows.sh assets/fixtures/gate/worked-example/before.yml   # VALIDATOR: FAIL (GATE-NEEDS)
-bash scripts/validate-workflows.sh assets/fixtures/gate/worked-example/after.yml    # VALIDATOR: PASS
-bash scripts/audit-repo.sh assets/fixtures/gate/legacy-repo                          # AUDIT: FAIL (12 issues)
+## Permissions
+
+| | Asked separately |
+|---|---|
+| A | read the repo |
+| B | use an external skill (each skill on its own) |
+| C | install anything |
+| D | write files in the repo |
+| E | read from your cloud / cluster / CI |
+| F | provision or deploy (per environment, prod always on its own) |
+
+Decisions are stored in `.devops/deployment-plan.yaml` and `.devops/consent-log.md`.
+
+## Clients
+
+Each client has a folder in `clients/` with a config and its standards. A plan only ever uses one client's rules. Keep real client profiles out of this repo with `DEVOPS_CLIENTS_DIR=/path/to/clients`. Never put secrets in them; the loader rejects files that look like they contain one.
+
+## Tests
+
+```
+bash tests/run_tests.sh
+claude plugin validate . --strict
 ```
 
-## What your platform team provides
-
-The skill checks these, read-only, but never creates them:
-- an AKS cluster with an attached ACR and a namespace;
-- a GitHub Actions identity with OIDC federated credentials, AcrPush, AKS Cluster User and namespace write;
-- the GitHub variables `AZURE_CLIENT_ID`, `AZURE_TENANT_ID`, `AZURE_SUBSCRIPTION_ID`,
-  `AKS_RESOURCE_GROUP`, `AKS_CLUSTER_NAME`, `AKS_NAMESPACE` and `ACR_NAME`;
-- GitHub environments (`dev`, `sit`, `uat`, `prod`) with required reviewers.
-
-Details are in `skills/gating-aks-pipelines/references/aks-configuration.md`.
+More detail: [docs/architecture.md](docs/architecture.md).

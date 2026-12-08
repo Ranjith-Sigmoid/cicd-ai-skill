@@ -1,0 +1,50 @@
+"""Shared helpers for plugin scripts."""
+import json
+import os
+import re
+
+ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
+
+SECRET_PATTERNS = [
+    ("aws-access-key", re.compile(r"\b(AKIA|ASIA)[0-9A-Z]{16}\b")),
+    ("private-key", re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY-----")),
+    ("github-token", re.compile(r"\bgh[pousr]_[A-Za-z0-9]{36,}\b")),
+    ("slack-token", re.compile(r"\bxox[abprs]-[A-Za-z0-9-]{10,}")),
+    ("azure-storage-key", re.compile(r"AccountKey=[A-Za-z0-9+/=]{40,}")),
+    ("connection-string-password", re.compile(r"(?i)(password|pwd)\s*=\s*[^;\s'\"]{6,}")),
+    ("url-credentials", re.compile(r"[a-z][a-z0-9+.-]*://[^/\s:@]+:[^/\s:@]{4,}@")),
+    ("google-api-key", re.compile(r"\bAIza[0-9A-Za-z\-_]{35}\b")),
+    ("generic-assignment", re.compile(r"(?i)\b(secret|token|api[_-]?key|password|passwd|client[_-]?secret)\b\s*[:=]\s*['\"]?(?!\$\{|\$\(|<|\{\{|null|none|changeme|example|\*\*\*)[A-Za-z0-9/+_\-]{12,}")),
+]
+
+
+def find_secrets(text):
+    hits = []
+    for name, rx in SECRET_PATTERNS:
+        for m in rx.finditer(text):
+            line = text.count("\n", 0, m.start()) + 1
+            hits.append({"rule": name, "line": line})
+    return hits
+
+
+def load_yaml(path):
+    import yaml  # provided by run.sh
+    with open(path) as fh:
+        return yaml.safe_load(fh)
+
+
+def load_json(path):
+    with open(path) as fh:
+        return json.load(fh)
+
+
+def clients_dir():
+    return os.environ.get("DEVOPS_CLIENTS_DIR") or os.path.join(ROOT, "clients")
+
+
+def catalog():
+    return {s["id"]: s for s in load_json(os.path.join(ROOT, "knowledge", "services.json"))["services"]}
+
+
+def registry():
+    return load_json(os.path.join(ROOT, "knowledge", "external-skills.json"))

@@ -1,9 +1,0 @@
-#!/usr/bin/env bash
-# Mock helm for deploy tests. Records calls to $MOCK_LOG if set.
-S=",${MOCK_SCENARIO:-},"
-[ -n "${MOCK_LOG:-}" ] && echo "helm $*" >> "$MOCK_LOG"
-case "$1" in
-  history) echo '[{"revision":3,"status":"deployed"}]' ;;
-  upgrade) case "$S" in *",helm-fail,"*) echo "Error: UPGRADE FAILED: timed out" >&2; exit 1 ;; esac; echo "Release \"$3\" has been upgraded." ;;
-  *) echo "mock helm: unhandled: $*" >&2; exit 99 ;;
-esac

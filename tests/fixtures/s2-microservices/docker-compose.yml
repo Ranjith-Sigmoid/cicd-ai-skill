@@ -1,0 +1,9 @@
+services:
+  gateway:
+    build: ./services/gateway
+  orders:
+    build: ./services/orders
+  payments:
+    build: ./services/payments
+  kafka:
+    image: bitnami/kafka:3.7

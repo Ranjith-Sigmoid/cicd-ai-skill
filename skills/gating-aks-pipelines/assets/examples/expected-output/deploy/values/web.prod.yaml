@@ -1,7 +1,0 @@
-replicaCount: 3
-ingress:
-  hosts:
-    - host: shop.example.com
-      paths:
-        - path: /
-          pathType: Prefix

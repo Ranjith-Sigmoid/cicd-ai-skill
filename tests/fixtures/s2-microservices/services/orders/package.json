@@ -1,0 +1,2 @@
+{ "name": "orders", "scripts": { "start": "node index.js", "test": "jest" },
+  "dependencies": { "express": "^4.19.2", "kafkajs": "^2.2.4", "mongoose": "^8.0.0" } }
