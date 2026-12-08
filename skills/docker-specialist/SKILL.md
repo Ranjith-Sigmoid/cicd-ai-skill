@@ -19,7 +19,10 @@ Only if the plan has `containerization.required: true`, or the user asked for a 
 5. Config: build-time values as `ARG` only when not secret; runtime config through env vars set by the platform; secrets never in `ENV`, `ARG` or copied files — they come from the platform's secret store at runtime.
 6. Compose (only when asked or the app is multi-container for local dev): app services with `build:`, backing services (postgres, redis, kafka) from pinned images, `env_file: .env.local` (gitignored) instead of inline secrets, healthchecks, named volumes.
 7. External skills, only if approved: `devops-skills:dockerfile-generator` / `devops-skills:dockerfile-validator` (the validator may pip-install hadolint/checkov: that needs C).
-8. Hand over to validation-specialist. Local build check (`docker build`) is optional and only with D; never `docker push` (that is F).
+8. Dependencies: when the image drops test/dev packages, check nothing at runtime relied on them through a transitive install (e.g. kombu's Redis transport needs `packaging`, which often arrives only with pytest). Prefer a lock file (`pip-compile`, `uv pip compile`, `poetry.lock`, `package-lock.json`); without one, pin the transitive packages the frameworks are sensitive to (kombu with celery, starlette with fastapi).
+9. One image, several processes (api + worker): default `CMD` for the web process, the worker gets a command override on the platform. Make `HEALTHCHECK` role-aware (or skip it where the platform probes) and in exec/JSON form.
+10. Hand over to validation-specialist. Local build check (`docker build`) is optional and only with D; never `docker push` (that is F).
+11. When Docker is available, smoke-run the image before calling it done, because tests alone miss runtime-only failures: start each process (`docker run --rm IMAGE` for web, the worker command for workers) with local backing services (postgres/redis containers on a throwaway network, throwaway credentials generated at run time), hit the health endpoint, run one real request through the worker, then remove what you started. Report it as a validation row: `local end-to-end` · passed / failed / not executed.
 
 ## Checklist
 

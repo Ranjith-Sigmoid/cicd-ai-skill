@@ -113,7 +113,7 @@ def check_terraform(root, allow_network):
             code, out = run(["tflint", "--chdir", d, "--no-color"])
             record("tflint", t, "passed" if code == 0 else "failed", out, "tflint")
         else:
-            record("tflint", t, "blocked", "tflint not installed (brew install tflint)", "tflint")
+            record("tflint", t, "blocked", "tflint not installed (not in Homebrew core: release binary from github.com/terraform-linters/tflint/releases, verify checksums.txt; needs permission C)", "tflint")
         # built-in rules
         findings = []
         text = "".join(open(p).read() for p in glob.glob(os.path.join(d, "*.tf")))
@@ -176,7 +176,7 @@ def check_docker(root):
     for f in files:
         t = rel(f, root)
         if have("hadolint"):
-            code, out = run(["hadolint", f])
+            code, out = run(["hadolint", "--no-color", f])
             record("hadolint", t, "passed" if code == 0 else "failed", out, "hadolint")
         else:
             record("hadolint", t, "blocked", "hadolint not installed (brew install hadolint); built-in rules ran instead", "hadolint")
