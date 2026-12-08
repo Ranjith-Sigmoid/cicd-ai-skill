@@ -4,3 +4,5 @@ __pycache__/
 .terraform/
 *.tfstate*
 .devops/
+# local `claude plugin eval` output (reports contain local paths)
+evals/results/
