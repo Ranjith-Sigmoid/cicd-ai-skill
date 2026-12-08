@@ -1,16 +1,14 @@
 #!/usr/bin/env bash
-# Runs a plugin Python script that needs PyYAML/jsonschema.
-# Order: system python3 if both import; else `uv run` with pinned packages
-# (uv caches them; no global install); else report BLOCKED.
+# Runs a plugin Python script with python3.
+# PyYAML is bundled in lib/_vendor and validate_plan.py has a built-in schema
+# check, so nothing needs installing or downloading. Installed PyYAML or
+# jsonschema are used when present.
 set -euo pipefail
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 script="$1"; shift
 case "$script" in /*) ;; *) script="$here/$script" ;; esac
-if python3 -c 'import yaml, jsonschema' >/dev/null 2>&1; then
-  exec python3 "$script" "$@"
-elif command -v uv >/dev/null 2>&1; then
-  exec uv run --quiet --no-project --with 'pyyaml==6.0.2' --with 'jsonschema==4.23.0' python3 "$script" "$@"
-else
-  echo '{"status":"blocked","detail":"needs PyYAML and jsonschema (pip install pyyaml jsonschema) or uv"}'
+if ! command -v python3 >/dev/null 2>&1; then
+  echo '{"status":"blocked","detail":"python3 not found"}'
   exit 3
 fi
+exec python3 "$script" "$@"

@@ -2,8 +2,25 @@
 import json
 import os
 import re
+import sys
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
+
+# Bundled pure-Python PyYAML (MIT) so scripts work offline with plain python3.
+# Appended, so an installed PyYAML still wins.
+_VENDOR = os.path.join(os.path.dirname(__file__), "_vendor")
+if _VENDOR not in sys.path:
+    sys.path.append(_VENDOR)
+
+
+def schema_validator(schema):
+    """jsonschema's Draft 2020-12 validator if installed, else the bundled subset."""
+    try:
+        import jsonschema
+        return jsonschema.Draft202012Validator(schema)
+    except ImportError:
+        import minischema
+        return minischema.Validator(schema)
 
 SECRET_PATTERNS = [
     ("aws-access-key", re.compile(r"\b(?:AKIA|ASIA)[0-9A-Z]{16}\b")),
@@ -35,7 +52,7 @@ def find_secrets(text):
 
 
 def load_yaml(path):
-    import yaml  # provided by run.sh
+    import yaml  # installed or bundled in lib/_vendor
     with open(path) as fh:
         return yaml.safe_load(fh)
 

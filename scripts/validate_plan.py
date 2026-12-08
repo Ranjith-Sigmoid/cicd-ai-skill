@@ -82,7 +82,6 @@ def naming_checks(plan, cfg, cloud, env_names, errors, warnings):
 
 
 def validate(path):
-    import jsonschema
     errors, warnings = [], []
     raw = open(path).read()
     for hit in common.find_secrets(raw):
@@ -92,7 +91,7 @@ def validate(path):
         return {"status": "failed", "errors": ["plan is not a YAML mapping"], "warnings": []}
 
     schema = common.load_json(os.path.join(common.ROOT, "schemas", "deployment-plan.schema.json"))
-    validator = jsonschema.Draft202012Validator(schema)
+    validator = common.schema_validator(schema)
     for err in sorted(validator.iter_errors(plan), key=lambda e: list(e.absolute_path)):
         loc = "/".join(str(p) for p in err.absolute_path) or "(root)"
         errors.append(f"schema: {loc}: {err.message}")

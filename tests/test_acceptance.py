@@ -1,4 +1,4 @@
-"""Acceptance tests for master-devops-agent (stdlib unittest + PyYAML/jsonschema).
+"""Acceptance tests for master-devops-agent (stdlib unittest; plain python3, PyYAML is bundled).
 
 Run: bash tests/run_tests.sh
 Each class maps to one acceptance scenario from the project spec.
@@ -14,6 +14,8 @@ import unittest
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 FIX = os.path.join(ROOT, "tests", "fixtures")
 PY = sys.executable
+sys.path.insert(0, os.path.join(ROOT, "scripts", "lib"))
+import common  # noqa: E402,F401  (adds the bundled PyYAML to sys.path)
 import yaml  # noqa: E402
 
 

@@ -15,7 +15,7 @@ It can also investigate failed pipelines and broken workloads, read-only.
 
 Already had the old `cicd-skills` plugin from this repo? Run `/plugin marketplace update cicd-ai-skill`, then `/plugin uninstall cicd-skills@cicd-ai-skill` and install the new one. The old gating-aks-pipelines skill is in the git history (commit 7570d68).
 
-Needs Python 3 and either PyYAML + jsonschema or [uv](https://docs.astral.sh/uv/). Lint tools (terraform, helm, actionlint, hadolint, kubeconform, tflint...) are used when present and reported as `blocked` when not.
+Needs only Python 3 (PyYAML is bundled; nothing is downloaded). Lint tools (terraform, helm, actionlint, hadolint, kubeconform, tflint...) are used when present and reported as `blocked` when not.
 
 Optional external skills (azure, aws-core, devops-skills, google skills, OpenSRE) are listed in [docs/external-skill-registry.md](docs/external-skill-registry.md). The agent asks before using each one.
 
