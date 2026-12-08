@@ -508,6 +508,20 @@ class ReviewFixes(Tmp):
         self.assertEqual(len(load_yaml(p)["validation"]["results"]), 2)
 
 
+class EvalFixes(unittest.TestCase):
+    """Regressions found by the isolated `claude plugin eval` runs."""
+
+    def test_tflint_environment_errors_are_blocked(self):
+        sys.path.insert(0, os.path.join(ROOT, "scripts"))
+        import validate_artifacts as va
+        self.assertEqual(va.tflint_status(0, "")[0], "passed")
+        self.assertEqual(va.tflint_status(2, "2 issue(s) found")[0], "failed")
+        self.assertEqual(va.tflint_status(1, "Failed to load the root module; Unclosed configuration block")[0], "failed")
+        self.assertEqual(va.tflint_status(1, 'Failed to initialize plugins; Plugin "azurerm" not found. Did you run "tflint --init"?')[0], "blocked")
+        self.assertEqual(va.tflint_status(1, "Failed to start plugin terraform: plugin exited before we could connect")[0], "blocked")
+        self.assertEqual(va.tflint_status(124, "timed out")[0], "blocked")
+
+
 class Docs(unittest.TestCase):
     def test_registry_doc_matches_json(self):
         reg = load_json(os.path.join(ROOT, "knowledge", "external-skills.json"))

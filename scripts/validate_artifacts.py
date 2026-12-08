@@ -103,6 +103,21 @@ def yaml_docs(path):
 
 
 # ---------- Terraform ----------
+# tflint exits 0 = clean, 2 = issues found, 1 = could not run. Exit 1 is a real
+# failure when the config does not parse, but an environment problem when the
+# plugins cannot start or are missing (sandbox, no `tflint --init`, no network).
+TFLINT_ENV_RE = re.compile(r"(?i)failed to initialize plugins|tflint --init|plugin[^\n]*(not found|failed|exited|start|connection|permission)")
+
+
+def tflint_status(code, out):
+    if code == 0:
+        return "passed", out
+    if code == 124 or (code == 1 and TFLINT_ENV_RE.search(out)):
+        return "blocked", ("tflint could not start its plugins in this environment; record as blocked and move on, "
+                           "do not debug the environment. Rerun where `tflint --init` has run. Detail: " + out[-600:])
+    return "failed", out
+
+
 def check_terraform(root, allow_network):
     dirs = sorted({os.path.dirname(p) for p in walk(root) if p.endswith(".tf")})
     for d in dirs:
@@ -129,7 +144,7 @@ def check_terraform(root, allow_network):
                 shutil.rmtree(tmp, ignore_errors=True)
         if have("tflint"):
             code, out = run(["tflint", "--chdir", d, "--no-color"])
-            record("tflint", t, "passed" if code == 0 else "failed", out, "tflint")
+            record("tflint", t, *tflint_status(code, out), "tflint")
         else:
             record("tflint", t, "blocked", "tflint not installed (not in Homebrew core: release binary from github.com/terraform-linters/tflint/releases, verify checksums.txt; needs permission C)", "tflint")
         # built-in rules
