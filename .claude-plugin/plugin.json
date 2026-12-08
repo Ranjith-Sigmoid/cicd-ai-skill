@@ -1,6 +1,6 @@
 {
   "name": "master-devops-agent",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Multi-cloud DevOps agent: analyses an app, recommends Azure/AWS/GCP deployment services (Kubernetes only when it fits), generates and validates Docker, IaC, Kubernetes/Helm and CI/CD files with per-skill user consent, and troubleshoots failures read-only.",
   "author": {
     "name": "Ranjith G"
