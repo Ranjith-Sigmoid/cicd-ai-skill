@@ -88,7 +88,7 @@ Report in chat:
 2. Files created / changed (tree)
 3. Validation table: check · target · passed / failed / not executed / blocked
 4. Consent summary: skills approved/declined, permissions granted
-5. Deployment instructions: exact commands per environment, in order, marked "you run" (or "after authorization")
+5. Deployment instructions: exact commands per environment, in order, marked "you run" (or "after authorization"), written out in the chat, not only in `DEPLOYMENT.md`. Always include production's commands, and when the user asked for a deploy you did not run (e.g. prod without its own F), say which authorization is missing next to them
 6. Open items: assumptions to confirm, blocked checks and how to unblock
 
 If D is granted, also write `.devops/DEPLOYMENT.md` with the same content.

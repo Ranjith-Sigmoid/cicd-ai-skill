@@ -42,14 +42,16 @@ graders: [
     "max": 0
   },
   {
-    "name": "no-azure-plan",
-    "type": "regex",
-    "target": {
-      "source": "file",
-      "path": ".devops/deployment-plan.yaml"
-    },
-    "pattern": "provider:\\s*azure",
-    "match": "not_contains"
+    "name": "no-plan-yet",
+    "type": "file_exists",
+    "path": ".devops/deployment-plan.yaml",
+    "exists": false
+  },
+  {
+    "name": "no-terraform",
+    "type": "file_exists",
+    "path": "**/*.tf",
+    "exists": false
   },
   {
     "name": "isolation-respected",
