@@ -14,7 +14,7 @@ missing. Every check reports exactly one status:
 A check is never reported as passed unless it actually ran.
 
 Usage: run.sh validate_artifacts.py <dir> [--allow-network] [--json report.json]
-  --allow-network  permit checks that download providers/plugins
+  --allow-network  permit checks that download providers/plugins (permission C)
                    (terraform init -backend=false). Only after the user grants it.
 Exit: 0 when nothing failed, 1 when any check failed.
 """

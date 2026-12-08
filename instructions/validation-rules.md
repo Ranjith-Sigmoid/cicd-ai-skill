@@ -6,7 +6,7 @@ Run after every generation step:
 "${CLAUDE_PLUGIN_ROOT}/scripts/run.sh" validate_artifacts.py <repo> --json .devops/validation-report.json
 ```
 
-Add `--allow-network` only after the user grants C/E for provider downloads (needed for `terraform validate`).
+Add `--allow-network` only after the user grants C for provider downloads (needed for `terraform validate`; it downloads from the public registry and does not touch the cloud account, so E is not needed). Record it: `consent.py grant <plan> C --scope "terraform provider download for validate"`.
 
 | Artifact | Checks |
 |---|---|

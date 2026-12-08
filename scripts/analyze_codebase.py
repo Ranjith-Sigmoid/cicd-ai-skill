@@ -21,6 +21,11 @@ TEXT_EXT = {".js", ".mjs", ".cjs", ".ts", ".tsx", ".jsx", ".py", ".go", ".java",
             ".properties", ".cfg", ".ini", ".tf", ".bicep", ".sh", ".conf", ".xml",
             ".gradle", ".csproj", ".txt", ".md", ""}
 MAX_BYTES = 200_000
+# run/test commands documented in README/Makefile
+DOC_CMD_RE = re.compile(r"(?m)(?<![\w-])(uvicorn|gunicorn|hypercorn|celery|flask run|python -m [\w.]+|pytest|npm (?:run )?(?:start|test|dev)|node [\w./-]+\.js|go run [\w./]+|dotnet run|java -jar [\w./-]+)[^`\n]*")
+# monitoring configured only through environment variables
+ENV_MONITORING = {"APPLICATIONINSIGHTS_CONNECTION_STRING": "Application Insights", "APPINSIGHTS_INSTRUMENTATIONKEY": "Application Insights",
+                  "OTEL_EXPORTER_OTLP_ENDPOINT": "OpenTelemetry", "SENTRY_DSN": "Sentry", "DD_API_KEY": "Datadog", "NEW_RELIC_LICENSE_KEY": "New Relic"}
 
 # dependency name (lower-case substring match on manifest dependency names) -> (category, label)
 DEP_SIGNALS = {
@@ -305,6 +310,9 @@ def analyze(root, max_files=20000):
             facts.add("package_manager", pm, rp)
             deps = py_requirements(text) if low == "requirements.txt" else pyproject_deps(text)
             match_deps(deps, rp, facts)
+            if (any(d.lower().split("[")[0] in ("pytest", "pytest-asyncio") for d in deps) or "[tool.pytest" in text) \
+                    and not any(c["cmd"] == "pytest" for c in commands["test"]):
+                commands["test"].append({"cmd": "pytest", "evidence": rp})
             m = re.search(r"requires-python\s*=\s*['\"]([^'\"]+)", text)
             if m:
                 facts.add("runtime_version", "python " + m.group(1), rp)
@@ -358,6 +366,18 @@ def analyze(root, max_files=20000):
                 facts.add("env_var", var, rp)
             if low == ".env":
                 facts.add("risk", ".env file committed (may contain secrets; contents not read into the report)", rp)
+        elif low in ("readme.md", "readme", "readme.rst", "makefile", "justfile"):
+            for m in DOC_CMD_RE.finditer(read(path)):
+                cmd = m.group(0).strip().rstrip("`").strip()
+                kind = "test" if re.match(r"(pytest|python -m pytest|npm test|go test|mvn .*test|dotnet test)", cmd) else "run"
+                entry = {"cmd": cmd, "evidence": rp}
+                if cmd.startswith("celery") and " worker" in cmd:
+                    entry["process"] = "worker"
+                if not any(c["cmd"] == cmd for c in commands[kind]):
+                    commands[kind].append(entry)
+                pm_ = re.search(r"(?:--port[ =]|-p |-b \S*:|--bind \S*:)(\d{2,5})", cmd)
+                if pm_ and kind == "run":
+                    facts.add("port", pm_.group(1), rp)
         elif low == "procfile":
             for line in read(path).splitlines():
                 if ":" in line:
@@ -399,6 +419,11 @@ def analyze(root, max_files=20000):
             text = read(path)
             for m in OS_DEP_RE.finditer(text):
                 facts.add("os_dependency", m.group(0).lower(), rp)
+
+    for var, label in ENV_MONITORING.items():
+        if var in facts.values("env_var"):
+            for ev in facts.items["env_var"][var]:
+                facts.add("monitoring", label + " (configured by env var " + var + ")", ev)
 
     # ---- derived classification (inferred, with reasons) ----
     secret_vars = sorted(v for v in facts.values("env_var") if SECRETISH.search(v))

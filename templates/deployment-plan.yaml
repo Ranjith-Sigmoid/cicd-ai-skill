@@ -1,6 +1,6 @@
 # deployment-plan.yaml — the contract between master-devops-agent and its specialists.
 # Written to <app-repo>/.devops/deployment-plan.yaml. Validate with:
-#   scripts/validate_plan.sh .devops/deployment-plan.yaml
+#   scripts/run.sh validate_plan.py .devops/deployment-plan.yaml
 # Names only for secrets, never values. Kubernetes/Helm blocks stay disabled
 # unless the selected service is AKS/EKS/GKE or the user asks for them.
 schema_version: "1.0"

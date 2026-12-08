@@ -6,22 +6,29 @@ import re
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 
 SECRET_PATTERNS = [
-    ("aws-access-key", re.compile(r"\b(AKIA|ASIA)[0-9A-Z]{16}\b")),
+    ("aws-access-key", re.compile(r"\b(?:AKIA|ASIA)[0-9A-Z]{16}\b")),
     ("private-key", re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY-----")),
     ("github-token", re.compile(r"\bgh[pousr]_[A-Za-z0-9]{36,}\b")),
     ("slack-token", re.compile(r"\bxox[abprs]-[A-Za-z0-9-]{10,}")),
     ("azure-storage-key", re.compile(r"AccountKey=[A-Za-z0-9+/=]{40,}")),
-    ("connection-string-password", re.compile(r"(?i)(password|pwd)\s*=\s*[^;\s'\"]{6,}")),
-    ("url-credentials", re.compile(r"[a-z][a-z0-9+.-]*://[^/\s:@]+:[^/\s:@]{4,}@")),
+    ("connection-string-password", re.compile(r"(?i)\b(?:password|pwd)\s*=\s*(?!var\.|local\.|data\.|module\.|each\.)([^;\s'\"]{6,})")),
+    ("url-credentials", re.compile(r"[a-z][a-z0-9+.-]*://[^/\s:@]+:([^/\s:@]{4,})@")),
     ("google-api-key", re.compile(r"\bAIza[0-9A-Za-z\-_]{35}\b")),
-    ("generic-assignment", re.compile(r"(?i)\b(secret|token|api[_-]?key|password|passwd|client[_-]?secret)\b\s*[:=]\s*['\"]?(?!\$\{|\$\(|<|\{\{|null|none|changeme|example|\*\*\*)[A-Za-z0-9/+_\-]{12,}")),
+    ("generic-assignment", re.compile(r"(?i)\b(?:secret|token|api[_-]?key|password|passwd|client[_-]?secret)\b\s*[:=]\s*['\"]?(?!\$\{|\$\(|<|\{\{|null|none|changeme|example|\*\*\*)([A-Za-z0-9/+_\-]{12,})")),
 ]
+
+
+# obvious placeholders in examples and docs, e.g. postgresql://user:password@localhost
+PLACEHOLDER_RE = re.compile(r"(?i)^(pass(word|wd)?|pwd|secret|changeme|change-me|example|dummy|test|xxx+|\*+|<[^>]*>|\$\{[^}]*\}|\$\w+|%\w+%|your[_-]?\w*)$")
 
 
 def find_secrets(text):
     hits = []
     for name, rx in SECRET_PATTERNS:
         for m in rx.finditer(text):
+            value = m.group(1) if m.groups() else None
+            if value and PLACEHOLDER_RE.match(value):
+                continue
             line = text.count("\n", 0, m.start()) + 1
             hits.append({"rule": name, "line": line})
     return hits

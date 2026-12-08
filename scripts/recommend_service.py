@@ -131,6 +131,8 @@ def score_service(svc, f, req):
             add(-2, "app needs OS services (systemd, Windows services) that containers do not run")
         elif os_deps:
             add(0, "OS packages can be installed in the image")
+        if "background-processing" in t:
+            add(1.5, "API and worker run as separate apps from one image, each scaled on its own")
         if kind == "container-orchestrator" and micro:
             add(1, "service discovery and per-service scaling without Kubernetes")
         if kind == "container-orchestrator" and micro and complex_comm and not req.get("kubernetes_required"):
@@ -156,7 +158,7 @@ def score_service(svc, f, req):
         elif os_deps:
             add(-2, "system packages need a custom container on PaaS")
         if "background-processing" in t:
-            add(-1, "background workers are limited on PaaS")
+            add(-1.5, "a separate worker process does not fit App Service/App Engine well (WebJobs or a second app needed)")
         if containerize == "yes":
             add(0, "custom container supported")
         if svc["id"] == "gcp-app-engine":
@@ -231,7 +233,50 @@ def artifacts_for(svc, f, req):
     return arts
 
 
+ENUMS = {
+    "traffic": ("low", "moderate", "high", "spiky"),
+    "team_kubernetes_experience": ("none", "some", "strong"),
+    "availability": ("standard", "high"),
+    "portability": ("low", "medium", "high"),
+    "cost_sensitivity": ("low", "medium", "high"),
+    "containerize": ("yes", "no", "either"),
+}
+SYNONYMS = {
+    "traffic": {"medium": "moderate", "normal": "moderate", "bursty": "spiky", "very high": "high"},
+    "team_kubernetes_experience": {"no": "none", "low": "some", "basic": "some", "medium": "some",
+                                   "moderate": "some", "high": "strong", "expert": "strong"},
+    "availability": {"normal": "standard", "ha": "high"},
+    "portability": {"moderate": "medium"},
+    "cost_sensitivity": {"moderate": "medium"},
+    "containerize": {True: "yes", False: "no", "true": "yes", "false": "no", "any": "either"},
+}
+
+
+def normalize_requirements(req):
+    """Map common synonyms to the values the scorer uses; reject anything else.
+
+    Returns (normalized_req, notes). Raises SystemExit on unknown values so a
+    typo can never silently change the recommendation.
+    """
+    req = dict(req)
+    notes = []
+    for key, allowed in ENUMS.items():
+        if key not in req or req[key] is None:
+            continue
+        val = req[key]
+        mapped = SYNONYMS.get(key, {}).get(val.lower() if isinstance(val, str) else val, val)
+        if isinstance(mapped, str):
+            mapped = mapped.lower()
+        if mapped not in allowed:
+            raise SystemExit(f"requirements.{key}: '{val}' is not one of {', '.join(allowed)}")
+        if mapped != val:
+            notes.append(f"{key}: '{val}' read as '{mapped}'")
+        req[key] = mapped
+    return req, notes
+
+
 def recommend(cloud, analysis, req):
+    req, notes = normalize_requirements(req)
     catalog = load_json(CATALOG)["services"]
     f = facts_from_analysis(analysis)
     f["traits"] |= set(req.get("traits", []))
@@ -273,7 +318,7 @@ def recommend(cloud, analysis, req):
     out = {
         "schema": "service-recommendation/v1",
         "cloud": cloud,
-        "inputs": {"traits": sorted(f["traits"]), "runtimes": f["runtimes"], "requirements": req},
+        "inputs": {"traits": sorted(f["traits"]), "runtimes": f["runtimes"], "requirements": req, "normalized": notes},
         "recommended": detail(top, "recommended"),
         "alternative": detail(alt, "alternative") if alt else None,
         "advanced": detail(advanced, "advanced") if advanced else None,

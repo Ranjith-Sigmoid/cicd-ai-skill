@@ -313,6 +313,45 @@ class S12_ProductionAuthorization(Tmp):
         self.assertEqual(g(self, "Skill", {"skill": "master-devops-agent:docker-specialist"}), "allow")
 
 
+class S13_ApiWithWorker(Tmp):
+    def test_commands_port_and_monitoring_detected(self):
+        a = analyze("s13-fastapi-worker")
+        d = a["detected"]
+        self.assertEqual([c["cmd"] for c in d["commands"]["test"]], ["pytest"])
+        self.assertTrue(any(c.get("process") == "worker" for c in d["commands"]["run"]))
+        self.assertIn("8000", [p["value"] for p in d["ports"]])
+        self.assertTrue(any("Application Insights" in m["value"] for m in d["monitoring"]))
+
+    def test_worker_tips_azure_to_container_apps(self):
+        _, rec, alt, adv = self.recommend("s13-fastapi-worker", {"cloud": "azure", "traffic": "medium",
+                                                                 "team_kubernetes_experience": "low", "containerize": True})
+        self.assertEqual((rec, alt, adv), ("azure-container-apps", "azure-app-service", "azure-aks"))
+
+    def test_unknown_requirement_value_is_rejected(self):
+        r = self.write_json("req.json", {"cloud": "azure", "traffic": "huge"})
+        code, out, err = run("scripts/recommend_service.py", "--requirements", r)
+        self.assertNotEqual(code, 0)
+        self.assertIn("traffic", out + err)
+
+
+class SecretScan(unittest.TestCase):
+    def test_placeholders_and_variable_refs_are_not_secrets(self):
+        sys.path.insert(0, os.path.join(ROOT, "scripts", "lib"))
+        import common
+        cases = {
+            "DATABASE_URL=postgresql://user:password@localhost:5432/orders": 0,
+            "administrator_password = var.pg_password": 0,
+            "redis://:${REDIS_PASSWORD}@host": 0,
+            "postgresql://admin:S3cr3tPw9@db.internal/x": 1,
+            "Password=Hunter2Hunter;Server=x": 1,
+            "password: Sup3rS3cretValue2024": 1,
+            "AKIAABCDEFGHIJKLMNOP": 1,
+        }
+        for text, expected in cases.items():
+            with self.subTest(text=text):
+                self.assertEqual(min(len(common.find_secrets(text)), 1), expected)
+
+
 class Docs(unittest.TestCase):
     def test_registry_doc_matches_json(self):
         reg = load_json(os.path.join(ROOT, "knowledge", "external-skills.json"))

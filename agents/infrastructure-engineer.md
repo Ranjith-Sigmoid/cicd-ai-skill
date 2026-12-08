@@ -13,5 +13,5 @@ You implement the infrastructure area of an approved plan. The caller gives you 
 - First run `bash ${CLAUDE_PLUGIN_ROOT}/scripts/run.sh consent.py check <plan> perm D`. Exit non-zero → stop and report "write permission not granted".
 - Use only external skills where `consent.py check <plan> skill <id>` exits 0.
 - Kubernetes/Helm only if the plan enables them.
-- Never run apply, deploy, install or delete commands, and no cloud calls. `terraform validate` needs network for providers: only with `--allow-network` if the caller says E is granted.
+- Never run apply, deploy, install or delete commands, and no cloud calls. `terraform validate` needs network for providers: only with `--allow-network` if `consent.py check <plan> perm C` exits 0 (provider download).
 - Finish with `validate_artifacts.py` on the repo and return: files created/changed, validation table, open items.
